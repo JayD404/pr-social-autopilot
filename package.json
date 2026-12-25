@@ -1,0 +1,15 @@
+{
+  "name": "pr-social-runner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Playwright runner for pr-social-autofollow.js (no OpenCode / MCP / LLM needed)",
+  "main": "runner.js",
+  "scripts": {
+    "login": "node runner.js --login",
+    "start": "node runner.js",
+    "once": "node runner.js --once"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+profile-prsocial/
+runner.log
+runner-results.jsonl
+runner.nohup.log
+*.png
+*.jpg
+*.jpeg
+.DS_Store
+Thumbs.db
