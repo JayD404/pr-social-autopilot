@@ -26,9 +26,11 @@ async (page) => {
     MAX_TASKS: 0,                // completed tasks per call (0 = unlimited)
     MAX_DURATION_MS: 110000,     // time budget per call (ms); caller re-invokes to continue
     MAX_LOOP: 100000,            // hard guard for the state machine
-    IG_NAV_TIMEOUT_MS: 12000,
-    IG_READY_TIMEOUT_MS: 6000,   // wait for profile header / login wall
-    FOLLOW_CONFIRM_MS: 5000,     // wait for Follow -> Following
+    IG_NAV_TIMEOUT_MS: 30000,    // jaringan lambat: tunggu navigasi lebih lama
+    IG_READY_TIMEOUT_MS: 15000,  // wait for profile header / login wall / post siap
+    FOLLOW_CONFIRM_MS: 12000,    // wait for Follow -> Following (aksi IG butuh waktu di jaringan lambat)
+    IG_NETWORK_IDLE_MS: 10000,   // tunggu request IG (follow/like/comment) benar-benar selesai
+    AFTER_ACTION_MS: 1500,       // jeda ekstra setelah aksi terkonfirmasi sebelum lapor ke PR.SOCIAL
     AFTER_CHECK_MS: 800,         // let the PR panel re-render after api-check
     GATE_POLL_MS: 12000,         // pause while "Your follows are being checked"
     NO_TASK_REFRESH_MIN_MS: 8000, // random wait before refreshing when no tasks (anti-robot)
@@ -267,6 +269,15 @@ async (page) => {
     };
   });
 
+  // Wait until IG's network requests settle after an action (follow/like/comment).
+  // On slow connections the button text can change before the request reaches IG;
+  // reporting "Check my ..." too early makes PR.SOCIAL reject the task.
+  const settleIG = async (extraMs = CFG.AFTER_ACTION_MS) => {
+    try { await ig.waitForLoadState('domcontentloaded', { timeout: 3000 }); } catch (e) { /* ignore */ }
+    try { await ig.waitForLoadState('networkidle', { timeout: CFG.IG_NETWORK_IDLE_MS }); } catch (e) { /* ignore */ }
+    await sleep(extraMs);
+  };
+
   /**
    * Opens the profile and follows it.
    * Returns { status: 'followed' | 'already' | 'requested' | 'notfound' | 'login' | 'error' | 'no-tab', ... }
@@ -295,19 +306,30 @@ async (page) => {
       await sleep(300);
     }
 
-    // wait until the profile header (follow button) or the login wall is there.
-    // NOTE: IG renders extra header buttons first (e.g. "John Doe and 4 more") and the
-    // real Follow button can appear a moment later -> keep polling until a follow label shows up.
+    // Wait until the profile page is really loaded: readyState complete AND the
+    // follow button is stable across two consecutive reads (not a stale/skeleton DOM).
     const followRe = /^(follow|follow back|following|requested)$/i;
     const t0 = Date.now();
     let st = null;
+    let stableLabel = '';
     while (Date.now() - t0 < CFG.IG_READY_TIMEOUT_MS) {
-      try { st = await readIG(); } catch (e) { st = null; }
+      try {
+        const ready = await ig.evaluate(() => document.readyState);
+        st = ready === 'complete' ? await readIG() : null;
+      } catch (e) { st = null; }
       if (st) {
         const lb = (st.btns || []).map((s) => String(s).trim());
-        if (st.login || lb.some((s) => followRe.test(s)) || /page isn't available/i.test(st.body)) break;
+        if (st.login || lb.some((s) => followRe.test(s)) || /page isn't available/i.test(st.body)) {
+          const hdr = await safeEval(ig, () => {
+            const h = document.querySelector('header');
+            return h ? { w: h.getBoundingClientRect().width, t: (h.innerText || '').slice(0, 120) } : null;
+          }).catch(() => null);
+          const label = lb.join('|');
+          if (st.login || /page isn't available/i.test(st.body) || (hdr && hdr.w > 0 && label === stableLabel)) break;
+          stableLabel = label;
+        }
       }
-      await sleep(300);
+      await sleep(400);
     }
     if (!st) return { status: 'error', detail: 'page-unreadable' };
     if (st.login) return { status: 'login', href: st.href };
@@ -317,31 +339,40 @@ async (page) => {
     if (!lb.length) return { status: 'error', detail: 'no-profile-header', body: st.body };
     if (lb.some((s) => /^following$/i.test(s))) return { status: 'already' };
     if (lb.some((s) => /^requested$/i.test(s))) return { status: 'requested' };
-    const followLabel = lb.find((s) => /^follow( back)?$/i.test(s));
+    let followLabel = lb.find((s) => /^follow( back)?$/i.test(s));
     if (!followLabel) return { status: 'error', detail: 'unexpected-buttons: ' + lb.join('|') };
 
-    // click Follow (scoped to the profile header, exact label)
-    try {
-      const btn = ig.locator('header').getByRole('button', { name: followLabel, exact: true }).first();
-      await btn.click({ timeout: 3000 });
-    } catch (e) {
-      try { await ig.evaluate((lbl) => {
-        const b = Array.from(document.querySelectorAll('header button')).find((x) => (x.innerText || '').trim().toLowerCase() === lbl.toLowerCase());
-        if (b) b.click();
-      }, followLabel); } catch (e2) { return { status: 'error', detail: 'click: ' + String(e).slice(0, 120) }; }
-    }
-
-    // wait for the button to turn into Following / Requested
-    const t1 = Date.now();
+    // Click Follow, and retry if the button doesn't change (slow network / click missed).
     let now = [];
-    while (Date.now() - t1 < CFG.FOLLOW_CONFIRM_MS) {
-      await sleep(250);
-      try { now = (await readIG()).btns; } catch (e) { now = []; }
-      now = (now || []).map((s) => String(s).trim());
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const btn = ig.locator('header').getByRole('button', { name: followLabel, exact: true }).first();
+        await btn.click({ timeout: 5000 });
+      } catch (e) {
+        try { await ig.evaluate((lbl) => {
+          const b = Array.from(document.querySelectorAll('header button')).find((x) => (x.innerText || '').trim().toLowerCase() === lbl.toLowerCase());
+          if (b) b.click();
+        }, followLabel); } catch (e2) { if (attempt === 2) return { status: 'error', detail: 'click: ' + String(e).slice(0, 120) }; }
+      }
+      // wait for the button to turn into Following / Requested
+      const t1 = Date.now();
+      now = [];
+      while (Date.now() - t1 < CFG.FOLLOW_CONFIRM_MS) {
+        await sleep(300);
+        try { now = ((await readIG()).btns || []).map((s) => String(s).trim()); } catch (e) { now = []; }
+        if (now.includes('Following') || now.includes('Requested')) break;
+      }
       if (now.includes('Following') || now.includes('Requested')) break;
+      // re-read label; maybe it became "Follow back" or page finished loading
+      try {
+        const cur = ((await readIG()).btns || []).map((s) => String(s).trim());
+        followLabel = cur.find((s) => /^follow( back)?$/i.test(s)) || followLabel;
+        if (cur.includes('Following') || cur.includes('Requested')) { now = cur; break; }
+      } catch (e) { /* ignore */ }
+      await sleep(500);
     }
-    if (now.includes('Following')) return { status: 'followed' };
-    if (now.includes('Requested')) return { status: 'requested' };
+    if (now.includes('Following')) { await settleIG(); return { status: 'followed' }; }
+    if (now.includes('Requested')) { await settleIG(); return { status: 'requested' }; }
     return { status: 'error', detail: 'follow-not-confirmed: ' + now.join('|') };
   };
 
@@ -399,38 +430,47 @@ async (page) => {
     let st = null;
     const t0 = Date.now();
     while (Date.now() - t0 < CFG.IG_READY_TIMEOUT_MS) {
-      try { st = await readPost(); } catch (e) { st = null; }
+      try {
+        const ready = await ig.evaluate(() => document.readyState);
+        st = ready === 'complete' ? await readPost() : null;
+      } catch (e) { st = null; }
       if (st && (st.login || st.notfound || st.unlike || st.like)) break;
-      await sleep(300);
+      await sleep(400);
     }
     if (!st) return { status: 'error', detail: 'page-unreadable' };
     if (st.login) return { status: 'login', href: st.href };
     if (st.notfound) return { status: 'notfound' };
-    if (st.unlike) return { status: 'already' };
+    if (st.unlike) { await settleIG(500); return { status: 'already' }; }
     if (!st.like) return { status: 'error', detail: 'no-like-button: ' + st.body };
 
-    let clicked = false;
-    try {
-      clicked = await ig.evaluate(() => {
-        const s = Array.from(document.querySelectorAll('svg[aria-label="Like"]'))
-          .find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) || document.querySelector('svg[aria-label="Like"]');
-        if (!s) return false;
-        const el = s.closest('button, [role="button"]') || s.parentElement;
-        if (!el) return false;
-        el.click();
-        return true;
-      });
-    } catch (e) { /* fall through to error below */ }
-    if (!clicked) return { status: 'error', detail: 'like-click-failed' };
-
-    const t1 = Date.now();
+    // Click Like; retry if not confirmed (slow network / click missed).
     let now = st;
-    while (Date.now() - t1 < CFG.FOLLOW_CONFIRM_MS) {
-      await sleep(250);
-      try { now = await readPost(); } catch (e) { now = null; }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let clicked = false;
+      try {
+        clicked = await ig.evaluate(() => {
+          const s = Array.from(document.querySelectorAll('svg[aria-label="Like"]'))
+            .find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) || document.querySelector('svg[aria-label="Like"]');
+          if (!s) return false;
+          const el = s.closest('button, [role="button"]') || s.parentElement;
+          if (!el) return false;
+          el.click();
+          return true;
+        });
+      } catch (e) { /* fall through to error below */ }
+      if (!clicked) { if (attempt === 2) return { status: 'error', detail: 'like-click-failed' }; await sleep(800); continue; }
+
+      const t1 = Date.now();
+      now = st;
+      while (Date.now() - t1 < CFG.FOLLOW_CONFIRM_MS) {
+        await sleep(300);
+        try { now = await readPost(); } catch (e) { now = null; }
+        if (now && (now.unlike || now.login || now.notfound)) break;
+      }
       if (now && (now.unlike || now.login || now.notfound)) break;
+      await sleep(500);
     }
-    if (now && now.unlike) return { status: 'liked' };
+    if (now && now.unlike) { await settleIG(); return { status: 'liked' }; }
     if (now && now.login) return { status: 'login', href: now.href };
     if (now && now.notfound) return { status: 'notfound' };
     return { status: 'error', detail: 'like-not-confirmed: ' + (now ? now.body : '') };
@@ -451,9 +491,12 @@ async (page) => {
     let st = null;
     const t0 = Date.now();
     while (Date.now() - t0 < CFG.IG_READY_TIMEOUT_MS) {
-      try { st = await readPost(); } catch (e) { st = null; }
+      try {
+        const ready = await ig.evaluate(() => document.readyState);
+        st = ready === 'complete' ? await readPost() : null;
+      } catch (e) { st = null; }
       if (st && (st.login || st.notfound || st.hasCommentInput)) break;
-      await sleep(300);
+      await sleep(400);
     }
     if (!st) return { status: 'error', detail: 'page-unreadable' };
     if (st.login) return { status: 'login', href: st.href };
@@ -568,7 +611,7 @@ async (page) => {
         if (chk.visible || chk.cleared || chk.postGone) { ok = true; break; }
       } catch (e) { /* ignore */ }
     }
-    if (ok) return { status: 'commented' };
+    if (ok) { await settleIG(); return { status: 'commented' }; }
     return { status: 'error', detail: 'comment-not-confirmed' };
   };
 
