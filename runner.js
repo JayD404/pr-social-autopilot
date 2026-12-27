@@ -14,6 +14,7 @@
  *   --max-calls N       berhenti setelah N panggilan
  *   --headed            jalankan mode normal dengan jendela browser
  *   --profile <dir>     folder profil Chromium (default: ./profile-prsocial)
+ *   --state <file>      impor cookie/localStorage (Playwright storageState JSON) ke profil
  *   --call-delay <ms>   jeda tambahan antar panggilan (default 400)
  *
  * Output:
@@ -54,6 +55,7 @@ const JSONL_FILE = path.join(ROOT, 'runner-results.jsonl');
 const TZ = process.env.RUNNER_TZ || 'Asia/Jakarta';
 // Termux (Android) tidak memakai Chromium bawaan Playwright; pakai Chromium dari
 // repo Termux lewat executablePath. Bisa dioverride: --chromium <path> / env CHROMIUM_PATH.
+const STATE_FILE = argVal('--state', '') || process.env.STATE_FILE || '';
 const CHROMIUM_EXEC = argVal('--chromium', '') || process.env.CHROMIUM_PATH || '';
 const TERMUX_CHROMIUM = '/data/data/com.termux/files/usr/bin/chromium';
 const EXECUTABLE_PATH = CHROMIUM_EXEC || (fs.existsSync(TERMUX_CHROMIUM) ? TERMUX_CHROMIUM : '');
@@ -90,6 +92,32 @@ async function main() {
   if (EXECUTABLE_PATH) launchOpts.executablePath = EXECUTABLE_PATH;
   const ctx = await chromium.launchPersistentContext(PROFILE_DIR, launchOpts);
 
+  // Impor session (cookie + localStorage) dari mesin lain bila --state diberikan.
+  // Berguna untuk memindahkan login laptop -> VPS tanpa melewati captcha login ulang.
+  if (STATE_FILE) {
+    try {
+      const st = JSON.parse(fs.readFileSync(path.resolve(ROOT, STATE_FILE), 'utf8'));
+      if (Array.isArray(st.cookies) && st.cookies.length) {
+        await ctx.addCookies(st.cookies);
+        logLine(`state: ${st.cookies.length} cookie(s) diimpor dari ${STATE_FILE}`);
+      }
+      if (Array.isArray(st.origins) && st.origins.length) {
+        for (const o of st.origins) {
+          const items = (o.localStorage || []).filter((x) => x && x.name).map((x) => [x.name, x.value]);
+          if (!items.length) continue;
+          await ctx.addInitScript(({ origin, kv }) => {
+            try {
+              if (location.origin !== origin) return;
+              for (const [k, v] of kv) localStorage.setItem(k, v);
+            } catch (e) { /* ignore */ }
+          }, { origin: o.origin, kv: items });
+        }
+      }
+    } catch (e) {
+      logLine(`state import gagal: ${String(e).slice(0, 200)}`);
+    }
+  }
+
   let closed = false;
   const closeCtx = async () => {
     if (closed) return;
@@ -122,11 +150,11 @@ async function main() {
   }
 
   // Normal run: pastikan kedua tab di halaman yang benar.
-  if (!/pr\.social\/tasks/i.test(pr.url())) {
+  if (STATE_FILE || !/pr\.social\/tasks/i.test(pr.url())) {
     await pr.goto('https://pr.social/tasks', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
     await sleep(1500);
   }
-  if (!/^https?:/i.test(ig.url()) || !/instagram\.com/i.test(ig.url())) {
+  if (STATE_FILE || !/^https?:/i.test(ig.url()) || !/instagram\.com/i.test(ig.url())) {
     await ig.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
     await sleep(1000);
   }

@@ -1,5 +1,6 @@
 node_modules/
 profile-prsocial/
+state-*.json
 runner.log
 runner-results.jsonl
 runner.nohup.log
