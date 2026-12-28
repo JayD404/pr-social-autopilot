@@ -1149,11 +1149,11 @@ async (page) => {
           stopReason = 'platform-warning: ' + (r.detail || 'instagram warning');
           break;
         }
-        if (['login', 'notfound', 'no-tab'].includes(r.ig)) {
+        if (['login', 'no-tab'].includes(r.ig)) {
           stopReason = 'instagram-' + r.ig;
           break;
         }
-        // transient IG-side failure: cancel this task, blacklist its row, try another
+        // transient IG-side failure (including target notfound/deleted): cancel this task, blacklist its row, try another
         const c = await cancelCurrentTask();
         if (c.ok) { if (st.rowId) addSkip(st.rowId, 'failed'); resetTaskTs(''); }
         if (!c.ok) note('cancel unavailable: ' + c.why);
