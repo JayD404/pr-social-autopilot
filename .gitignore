@@ -9,3 +9,6 @@ runner.nohup.log
 *.jpeg
 .DS_Store
 Thumbs.db
+Dokumentasi_Akun_*.xlsx
+~$Dokumentasi_Akun_*.xlsx
+profile-*/

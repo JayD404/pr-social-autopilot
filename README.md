@@ -105,6 +105,37 @@ xvfb-run -a -s "-screen 0 1280x900x24" bash -c 'x11vnc -display :99 -forever -pa
 
 Setelah login: `nohup node runner.js >> runner.nohup.log 2>&1 &`.
 
+## Keepalive instabox (cegah idle auto-pause 30 menit)
+
+Instabox menghitung terminal/SSH dan CPU load sebagai aktivitas, tetapi traffic jaringan saja tidak cukup.
+Timer idle 30 menit bisa dicegah dengan tick CPU ringan: 1 core selama 3 detik setiap 5 menit
+(~1% rata-rata di box 4 vCPU, RAM ~1,5 MB).
+
+```bash
+# di dalam box, dari folder proyek (mis. /data/home/pr-social-autopilot)
+sudo tee /etc/systemd/system/prsocial-keepalive.service >/dev/null <<'EOF'
+[Unit]
+Description=PR.SOCIAL light CPU keepalive (prevent Instabox idle auto-pause)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /data/home/pr-social-autopilot/keepalive.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo chmod +x keepalive.sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now prsocial-keepalive.service
+systemctl status prsocial-keepalive.service --no-pager
+```
+
+Catatan: keepalive hanya mencegah idle pause dan membantu menumbuhkan jatah max-run free plan;
+batas maksimal free plan tetap 8 jam per run (setelah itu box pause + cooldown).
+
 ## Catatan penting
 
 - **Satu mesin aktif saja** untuk akun PR.SOCIAL/Instagram yang sama (laptop, VPS, HP — pilih satu).

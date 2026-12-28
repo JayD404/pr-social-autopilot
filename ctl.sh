@@ -4,6 +4,10 @@
 set -u
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
+# Saat script disalin ke /usr/local/bin/prs, arahkan ke folder proyek di HOME.
+if [ ! -f "$DIR/runner.js" ] && [ -f "$HOME/pr-social-autopilot/runner.js" ]; then
+  DIR="$HOME/pr-social-autopilot"
+fi
 cd "$DIR" || exit 1
 
 STATE_FILE="${STATE_FILE:-state-prsocial.json}"
