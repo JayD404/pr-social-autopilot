@@ -108,8 +108,9 @@ Setelah login: `nohup node runner.js >> runner.nohup.log 2>&1 &`.
 ## Keepalive instabox (cegah idle auto-pause 30 menit)
 
 Instabox menghitung terminal/SSH dan CPU load sebagai aktivitas, tetapi traffic jaringan saja tidak cukup.
-Timer idle 30 menit bisa dicegah dengan tick CPU ringan: 1 core selama 3 detik setiap 5 menit
-(~1% rata-rata di box 4 vCPU, RAM ~1,5 MB).
+Timer idle 30 menit dicegah dengan CPU keepalive yang cukup terlihat: 1 core selama 15 detik setiap 60 detik
+(~25% dari 1 core, ~6% rata-rata di box 4 vCPU, RAM ~1,5 MB). Tick 3 detik tiap 5 menit ternyata terlalu
+kecil sehingga box masih sempat idle-pause.
 
 ```bash
 # di dalam box, dari folder proyek (mis. /data/home/pr-social-autopilot)

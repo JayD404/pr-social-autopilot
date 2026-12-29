@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Light CPU tick every 5 minutes so Instabox does not treat this box as idle.
-# Burns ~1 core for 3 seconds per cycle (~1% average on 4 vCPU).
+# Sustained light CPU keepalive so Instabox does not treat this box as idle.
+# Burns ~1 core for 15 seconds every 60 seconds (~25% of 1 core, ~6% of 4 vCPU).
+# The earlier 3s burst every 5 min was too small/sparse to beat idle detection.
 while true; do
-  end=$((SECONDS + 3))
+  end=$((SECONDS + 15))
   while [ "$SECONDS" -lt "$end" ]; do :; done
-  sleep 300
+  sleep 45
 done
