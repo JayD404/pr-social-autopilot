@@ -1,0 +1,22 @@
+.financeBackup > .btn {
+  justify-self: start;
+}
+.financeBackup form > div {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+.financeBackup input[type='file'] {
+  margin-block-start: 0.5rem;
+  max-width: 100%;
+}
+.financeBackup summary {
+  cursor: pointer;
+}
+.financeBackup [role='status']:empty {
+  display: none;
+}
+@media (pointer: coarse) {
+  .financeBackup :is(.btn, select, input[type='file']) {
+    min-height: 48px;
+  }
+}

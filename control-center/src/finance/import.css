@@ -1,0 +1,65 @@
+.import-dialog {
+  width: min(720px, 94vw);
+  overscroll-behavior: contain;
+}
+.import-dialog > .cc-row {
+  margin-bottom: 20px;
+}
+.import-dialog h1 {
+  margin: 0;
+}
+.import-dialog fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.import-dialog .cc-grid {
+  align-items: center;
+}
+.import-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.import-sources .btn {
+  flex: auto;
+  justify-content: center;
+}
+.import-sources [aria-pressed='true'],
+.import-dialog a {
+  color: var(--green);
+  border-color: currentColor;
+}
+.import-dialog .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.import-dialog .import-drop {
+  padding: 16px;
+  border: 1px dashed var(--muted);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.import-dialog summary {
+  cursor: pointer;
+  color: var(--green);
+}
+.import-record {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.import-record[open] > * + * {
+  margin-top: 14px;
+}
+.import-dialog .cc-diff {
+  font-variant-numeric: tabular-nums;
+}
+.import-dialog input {
+  max-inline-size: 100%;
+}
+.import-dialog progress {
+  accent-color: var(--green);
+  max-width: 100%;
+}

@@ -179,12 +179,12 @@ h3 {
   color: #acb5c1;
   border-radius: 7px;
 }
-.rail nav a:nth-child(4),
+.rail nav a:nth-child(7),
 .rail nav a:last-child {
   margin-top: 26px;
   position: relative;
 }
-.rail nav a:nth-child(4):before,
+.rail nav a:nth-child(7):before,
 .rail nav a:last-child:before {
   content: '';
   position: absolute;
@@ -198,6 +198,8 @@ h3 {
   color: white;
 }
 .rail nav [aria-current] {
+  font-weight: 700;
+  box-shadow: inset 3px 0 var(--green);
   color: var(--green);
   background: #19312b;
 }

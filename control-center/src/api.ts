@@ -32,6 +32,7 @@ export function useSnapshot() {
         csrf = snapshot.csrf
         setData(snapshot)
         stream = new EventSource('/api/events')
+        stream.addEventListener('finance', () => window.dispatchEvent(new Event('finance-change')))
         stream.onmessage = (event) => {
           const next = JSON.parse(event.data)
           if (next.csrf) csrf = next.csrf

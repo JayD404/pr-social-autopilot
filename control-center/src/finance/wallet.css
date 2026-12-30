@@ -1,0 +1,118 @@
+.wallet-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wallet-panel {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.wallet-panel h2 {
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+.wallet-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.wallet-view :is(p, dt, .wallet-meta, li) {
+  color: var(--muted);
+  font-size: 0.91rem;
+}
+.wallet-panel :is(p, ul) {
+  margin-top: 8px;
+}
+.wallet-panel ul {
+  list-style: disc;
+  padding-inline-start: 18px;
+}
+.wallet-site a,
+.wallet-view button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 0.93rem;
+}
+.wallet-site a:hover,
+.wallet-view button:hover {
+  border-color: var(--green);
+}
+.wallet-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 16px;
+  margin-block: 14px;
+}
+.wallet-stats dd:first-of-type,
+.wallet-total strong {
+  font-size: 1.23rem;
+  font-weight: 600;
+}
+.wallet-stats .wallet-meta {
+  font-size: 0.81rem;
+}
+.wallet-method,
+.wallet-total {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.wallet-method code {
+  color: var(--muted);
+  margin-inline-start: 6px;
+}
+.wallet-positive,
+.wallet-view [data-status='Paid'],
+.wallet-site a {
+  color: var(--green);
+}
+.wallet-view [data-status='Rejected'] {
+  color: #ff9797;
+}
+.wallet-view [data-status='Pending'] {
+  color: #f4cb80;
+}
+.wallet-scroll {
+  overflow: auto;
+  max-height: 65vh;
+  margin-top: 12px;
+}
+.wallet-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.93rem;
+}
+.wallet-scroll :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 9px;
+  text-align: left;
+  white-space: nowrap;
+}
+.wallet-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--muted);
+}
+.wallet-scroll tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  font-weight: 500;
+}
+.wallet-scroll :is(th, td):nth-child(6) {
+  text-align: right;
+}

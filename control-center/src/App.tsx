@@ -13,12 +13,17 @@ import {
   SquareTerminal,
   Users,
   X,
+  Wallet,
+  ChartNoAxesCombined,
+  ArrowUpRight,
+  BookOpen,
 } from 'lucide-react'
 import { useSnapshot } from './api.ts'
 import Overview from './Overview.tsx'
 import Alerts from './Alerts.tsx'
 import Inventory from './Inventory.tsx'
 import Settings from './Settings.tsx'
+import { Finance } from './finance/Finance.tsx'
 
 const Activity = lazy(() => import('./Activity.tsx'))
 const pages = {
@@ -28,6 +33,10 @@ const pages = {
   activity: ['Aktivitas', Pulse],
   logs: ['Log', SquareTerminal],
   alerts: ['Peringatan', Bell],
+  earnings: ['Penghasilan', ChartNoAxesCombined],
+  wallet: ['Wallet', Wallet],
+  withdrawals: ['Withdrawal', ArrowUpRight],
+  reports: ['Laporan', BookOpen],
   settings: ['Pengaturan', Settings2],
 } as const
 type Page = keyof typeof pages
@@ -91,7 +100,7 @@ export default function App() {
         <div className="railFoot">
           <Monitor size={18} />
           <div>
-            Workspace lokal<small>127.0.0.1:3000</small>
+            Workspace lokal<small>{location.host}</small>
           </div>
         </div>
       </aside>
@@ -120,7 +129,13 @@ export default function App() {
                 </p>
               )}
               {page !== 'overview' && <h1>{pages[page][0]}</h1>}
-              {page === 'overview' && <Overview data={data} />}
+              {page === 'overview' ? (
+                <Overview data={data}>
+                  <Finance page={page} data={data} />
+                </Overview>
+              ) : (
+                !['servers', 'logs', 'activity'].includes(page) && <Finance page={page} data={data} />
+              )}
               {(page === 'accounts' || page === 'servers') && (
                 <Inventory key={page} mode={page} data={data} />
               )}

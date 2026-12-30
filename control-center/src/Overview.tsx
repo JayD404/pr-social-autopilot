@@ -43,7 +43,7 @@ function Rack({ blue }: { blue: boolean }) {
   )
 }
 
-export default function Overview({ data }: { data: Snapshot }) {
+export default function Overview({ data,children }: { data: Snapshot; children?:React.ReactNode }) {
   const { accounts, servers, health, processes, preferences } = data
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
@@ -94,6 +94,7 @@ export default function Overview({ data }: { data: Snapshot }) {
           </a>
         )}
       </div>
+      {children}
       <dialog className="wake" aria-labelledby="wakeTitle" ref={dialog}>
         <h2 id="wakeTitle">Perbarui semua server aktif?</h2>
         <p>Koneksi SSH bisa membangunkan Instabox dan memakai kuota waktu.</p>

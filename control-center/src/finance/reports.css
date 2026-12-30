@@ -1,0 +1,73 @@
+.finance-reports,
+.report-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.report-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(12px, 2vw, 22px);
+  overflow-wrap: anywhere;
+}
+.report-panel header,
+.report-actions,
+.report-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.report-panel :is(h2, p, dl, dd) {
+  margin: 0;
+}
+.report-panel :is(p, dt) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.report-panel dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 14px;
+}
+.report-panel dd {
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+.report-entry {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.report-entry > :first-child {
+  flex: 1 1 160px;
+}
+.report-scroll {
+  overflow: auto;
+  max-height: 25rem;
+}
+.report-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.report-scroll :is(td, th) {
+  white-space: nowrap;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.report-scroll th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+}
+.report-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}

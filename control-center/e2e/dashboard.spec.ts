@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test'
 
+test.beforeEach(async ({ request }) => {
+  // Require the isolated fixture before any inventory mutation.
+  await expect(await request.post('/__test/reset', { headers: { 'X-Playwright': '1' } })).toBeOK()
+})
+
+test.afterEach(async ({ request }) => {
+  const response = await request.get('/__test/ssh', { headers: { 'X-Playwright': '1' } })
+  expect(await response.json()).toEqual({ sshCalls: 0 })
+})
+
 test('inventaris offline, navigasi keyboard dan menu pada 390 px', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

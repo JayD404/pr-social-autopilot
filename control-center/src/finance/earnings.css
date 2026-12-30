@@ -1,0 +1,180 @@
+.earnings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.earn-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(1rem, 2.5cqi, 1.75rem);
+  min-width: 0;
+}
+.earn-head,
+.earn-account,
+.earn-link,
+.earn-coverage,
+.earn-origin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+.earn-head,
+.earn-account,
+.earn-link {
+  justify-content: space-between;
+}
+.earn-account,
+.earn-link {
+  border-top: 1px solid var(--line);
+  padding-block: 1rem;
+}
+.earn-account:last-child,
+.earn-link:last-child {
+  padding-bottom: 0;
+}
+.earn-head + p,
+.earn-panel > h2 + p {
+  margin: 0.45rem 0 1.2rem;
+}
+.earn-panel :is(p, dt, figcaption) {
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.earn-panel h3 {
+  margin: 1.6rem 0 0.7rem;
+}
+.earn-total,
+.earn-account > :last-child {
+  text-align: right;
+}
+.earn-total b {
+  color: var(--green);
+  font-size: 1.85rem;
+  letter-spacing: -0.035em;
+}
+.earn-origin {
+  gap: 0.15rem 0.6rem;
+  margin-top: 0.25rem;
+}
+.earn-total .earn-origin,
+.earn-account .earn-origin {
+  justify-content: flex-end;
+}
+.earn-origin strong,
+.earn-warning,
+.earn-coverage span + span {
+  color: #f8c683;
+  font-weight: 500;
+}
+.earn-coverage {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin-block: 1rem;
+}
+.earn-tip {
+  background: var(--bg);
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.earn-empty {
+  padding: 2rem 1rem;
+  background: var(--bg);
+  text-align: center;
+}
+.earn-panel figcaption {
+  margin-block: 0.6rem 1rem;
+}
+.earn-panel details {
+  border-top: 1px solid var(--line);
+}
+.earn-panel summary {
+  cursor: pointer;
+  padding: 0.95rem 0 0.5rem;
+  font-weight: 600;
+}
+.earn-panel summary:hover {
+  color: var(--green);
+}
+.earn-scroll {
+  overflow: auto;
+  max-height: min(26rem, 60vh);
+  margin-top: 0.5rem;
+}
+.earn-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.earn-scroll :is(td, th) {
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.earn-scroll :is(td, th):nth-child(2) {
+  text-align: right;
+}
+.earn-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--muted);
+}
+.earn-scroll tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  font-weight: 500;
+}
+.earn-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0 1.5rem;
+}
+.earn-stats > div {
+  border-top: 1px solid var(--line);
+  padding-block: 0.9rem;
+}
+.earn-stats dd {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-top: 0.2rem;
+}
+.earn-panel progress {
+  accent-color: var(--green);
+  width: 100%;
+  height: 0.8rem;
+}
+@container (max-width: 32rem) {
+  .earn-head,
+  .earn-account {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+  .earn-total,
+  .earn-account > :last-child {
+    text-align: left;
+  }
+  .earn-total .earn-origin,
+  .earn-account .earn-origin {
+    justify-content: flex-start;
+  }
+  .earn-link > div {
+    flex-basis: 100%;
+  }
+  .earn-scroll :is(td, th) {
+    padding-inline: 0.4rem;
+    font-size: 0.9rem;
+  }
+  .earn-panel summary {
+    min-height: 44px;
+  }
+}
