@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { migrateFinance } from './finance/schema.ts'
 import {
   accountSchema, backupSchema, idSchema, preferencesSchema, serverSchema,
   type Account, type BackupV1, type Conflict, type Inventory, type Preferences, type Server,
@@ -31,7 +32,10 @@ export class Store {
   constructor(path: string) {
     this.db = new DatabaseSync(path, { enableForeignKeyConstraints: true })
     try {
-      this.transaction(() => this.migrate())
+      this.transaction(() => {
+        this.migrate()
+        migrateFinance(this.db)
+      })
     } catch (error) {
       this.close()
       throw error
@@ -43,7 +47,7 @@ export class Store {
   }
 
   // Settings can also include an inventory write in its own transaction.
-  private transaction<T>(write: () => T): T {
+  transaction<T>(write: () => T): T {
     this.db.exec('SAVEPOINT inventory_write')
     try {
       const result = write()
@@ -87,6 +91,10 @@ export class Store {
         ('gibrans', 'gibrans', '', '', 'profile-prsocial', 'lightsail', '', '');
       PRAGMA user_version = 1;
     `)
+  }
+
+  revision(): number {
+    return Number(this.db.prepare('SELECT max(revision) AS revision FROM inventory_changes').get()?.revision ?? 0)
   }
 
   inventory(): Inventory {
@@ -142,6 +150,8 @@ export class Store {
 
   removeAccount(id: string) {
     this.change('removeAccount', idSchema.parse(id), () => {
+      if (this.db.prepare('SELECT 1 FROM finance_revisions WHERE accountId=? LIMIT 1').get(id))
+        throw new Error('Akun memiliki riwayat keuangan. Arsipkan akun sebagai gantinya.')
       this.db.prepare('DELETE FROM accounts WHERE id=?').run(id)
     })
   }
@@ -161,7 +171,9 @@ export class Store {
   restore(input: unknown, mode: 'preview' | 'apply'): Conflict[] {
     const backup = backupSchema.parse(input)
     return this.transaction(() => {
-      const revision = this.db.prepare('SELECT max(revision) AS revision FROM inventory_changes').get()
+      if (this.db.prepare('SELECT 1 FROM finance_batches LIMIT 1').get())
+        throw new Error('Gunakan pemulihan dengan pemetaan akun untuk menjaga riwayat keuangan.')
+      const revision = this.revision()
       const key = createHash('sha256').update(JSON.stringify([revision, backup])).digest('hex')
       const result = conflicts(this.inventory(), backup)
       if (mode === 'preview') {

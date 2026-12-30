@@ -2,11 +2,19 @@ import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import express, { type ErrorRequestHandler, type Express, type Response } from 'express'
 import { z } from 'zod'
-import { accountSchema, backupSchema, idSchema, preferencesSchema, serverSchema } from '../shared/schema.ts'
+import {
+  accountSchema,
+  backupSchema,
+  idSchema,
+  preferencesSchema,
+  serverSchema,
+} from '../shared/schema.ts'
 import type { Monitor } from '../shared/telemetry.ts'
 import type { Store } from './store.ts'
+import { createLedger } from './finance/ledger.ts'
+import { financeRouter } from './finance/http.ts'
+import { backupRouter } from './finance/backup.ts'
 
-const hosts = new Set(['localhost:3000', '127.0.0.1:3000'])
 const action = z.strictObject({ id: idSchema, confirmWake: z.boolean().optional() })
 const draftRequest = z.strictObject({ draft: serverSchema, confirmWake: z.boolean().optional() })
 const ticketSchema = z.string().min(1).max(128)
@@ -21,25 +29,44 @@ function reject(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ code, message })
 }
 
-export function createApp(store: Store, monitor: Monitor): Express {
+export function createApp(
+  store: Store,
+  monitor: Monitor,
+  port = 3000,
+  dist = fileURLToPath(new URL('../dist/', import.meta.url)),
+): Express {
+  const hosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`])
   const app = express()
   const csrf = randomUUID()
   const streams = new Set<() => void>()
+  const ledger = createLedger(store)
+  const financeStreams = new Set<() => void>()
+  const notifyFinance = () => financeStreams.forEach((send) => send())
   let preview: { ticket: string; digest: string; expires: number } | undefined
   app.disable('x-powered-by')
   app.disable('etag')
   app.use((req, res, next) => {
-    res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
-      'Cross-Origin-Resource-Policy': 'same-origin' })
+    res.set({
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    })
     const { host, origin } = req.headers
     const mutation = !['GET', 'HEAD'].includes(req.method)
-    if (!host || !hosts.has(host) || (origin !== undefined && origin !== `http://${host}`)
-      || (mutation && (!origin || req.get('X-CSRF-Token') !== csrf))) {
+    if (
+      !host ||
+      !hosts.has(host) ||
+      (origin !== undefined && origin !== `http://${host}`) ||
+      (mutation && (!origin || req.get('X-CSRF-Token') !== csrf))
+    ) {
       return reject(res, 403, 'FORBIDDEN', 'Permintaan ditolak. Muat ulang halaman lokal.')
     }
     next()
   })
   app.use('/api', express.json({ limit: '1mb' }))
+  app.use('/api/finance', financeRouter(store, ledger, notifyFinance))
+  app.use('/api/finance', backupRouter(store, monitor, notifyFinance))
   app.get('/api/snapshot', (_req, res) => res.json({ ...monitor.snapshot(), csrf }))
   app.get('/api/backup', (_req, res) => res.attachment('control-center.json').json(store.backup()))
   app.get('/api/events', (req, res) => {
@@ -51,12 +78,28 @@ export function createApp(store: Store, monitor: Monitor): Express {
       if (res.destroyed || pending) return
       if (res.writableNeedDrain) {
         pending = true
-        res.once('drain', () => { pending = false; send() })
+        res.once('drain', () => {
+          pending = false
+          send()
+        })
         return
       }
       res.write(`data: ${JSON.stringify(monitor.snapshot())}\n\n`)
     }
     send()
+    let queued = false
+    function sendFinance() {
+      if (queued || res.destroyed) return
+      if (res.writableNeedDrain) {
+        queued = true
+        res.once('drain', () => {
+          queued = false
+          sendFinance()
+        })
+      } else res.write(`event: finance\ndata: ${JSON.stringify({ revision: ledger.revision() })}\n\n`)
+    }
+    financeStreams.add(sendFinance)
+    sendFinance()
     streams.add(send)
     const unsubscribe = monitor.subscribe(send)
     const heartbeat = setInterval(() => {
@@ -65,6 +108,7 @@ export function createApp(store: Store, monitor: Monitor): Express {
     res.once('close', () => {
       clearInterval(heartbeat)
       streams.delete(send)
+      financeStreams.delete(sendFinance)
       unsubscribe()
     })
   })
@@ -72,6 +116,7 @@ export function createApp(store: Store, monitor: Monitor): Express {
   // Inventory writes bypass the monitor's own subscription notifications.
   function inventoryChanged(res: Response) {
     for (const send of streams) send()
+    notifyFinance()
     res.json({ ok: true })
   }
   app.post('/api/accounts', (req, res) => {
@@ -87,7 +132,7 @@ export function createApp(store: Store, monitor: Monitor): Express {
     inventoryChanged(res)
   })
   app.delete('/api/servers/:id', (req, res) => {
-    const id=idSchema.parse(req.params.id)
+    const id = idSchema.parse(req.params.id)
     store.removeServer(id)
     monitor.remove(id)
     res.json({ ok: true })
@@ -104,7 +149,8 @@ export function createApp(store: Store, monitor: Monitor): Express {
   app.post('/api/servers/poll', async (req, res) => {
     const { id, confirmWake } = action.parse(req.body)
     await monitor.poll(id, confirmWake)
-    if (monitor.snapshot().health[id]?.error) return reject(res, 502, 'READ_FAILED', 'Gagal membaca metrik. Periksa koneksi server.')
+    if (monitor.snapshot().health[id]?.error)
+      return reject(res, 502, 'READ_FAILED', 'Gagal membaca metrik. Periksa koneksi server.')
     res.json({ ok: true })
   })
   app.post('/api/servers/pause', (req, res) => {
@@ -122,7 +168,9 @@ export function createApp(store: Store, monitor: Monitor): Express {
   })
   app.post('/api/restore', (req, res) => {
     const body = restoreRequest.parse(req.body)
-    const digest = createHash('sha256').update(JSON.stringify([body.backup, store.inventory()])).digest('hex')
+    const digest = createHash('sha256')
+      .update(JSON.stringify([body.backup, store.inventory(), store.revision(), ledger.revision()]))
+      .digest('hex')
     if (body.mode === 'preview') {
       const conflicts = store.restore(body.backup, 'preview')
       preview = { ticket: randomUUID(), digest, expires: Date.now() + 300_000 }
@@ -130,14 +178,25 @@ export function createApp(store: Store, monitor: Monitor): Express {
     }
     const current = preview
     if (current?.ticket === body.ticket) preview = undefined
-    if (!current || current.ticket !== body.ticket || current.digest !== digest || current.expires <= Date.now()) {
-      return reject(res, 409, 'STALE_PREVIEW', 'Pratinjau ulang sebelum mengganti seluruh inventaris dan preferensi.')
+    if (
+      !current ||
+      current.ticket !== body.ticket ||
+      current.digest !== digest ||
+      current.expires <= Date.now()
+    ) {
+      return reject(
+        res,
+        409,
+        'STALE_PREVIEW',
+        'Pratinjau ulang sebelum mengganti seluruh inventaris dan preferensi.',
+      )
     }
     store.restore(body.backup, 'apply')
     monitor.reset()
+    notifyFinance()
     res.json({ ok: true })
   })
-  app.use(express.static(fileURLToPath(new URL('../dist/', import.meta.url)), { redirect: false }))
+  app.use(express.static(dist, { redirect: false }))
   app.use((_req, res) => reject(res, 404, 'NOT_FOUND', 'Tidak ditemukan.'))
   const handleError: ErrorRequestHandler = (error, req, res, next) => {
     if (res.headersSent) return next(error)
@@ -146,7 +205,14 @@ export function createApp(store: Store, monitor: Monitor): Express {
       return reject(res, 400, 'INVALID_REQUEST', 'Format data tidak valid.')
     }
     if (error?.errstr === 'constraint failed' && req.method === 'DELETE') {
-      return reject(res, 409, 'IN_USE', 'Server masih dirujuk akun.')
+      return reject(
+        res,
+        409,
+        'IN_USE',
+        req.path.startsWith('/api/accounts/')
+          ? 'Akun memiliki riwayat keuangan. Arsipkan di Penghasilan.'
+          : 'Server masih dirujuk akun.',
+      )
     }
     if (req.path === '/api/servers/probe' || req.path === '/api/servers/apply') {
       return reject(res, 400, 'RETEST', 'Periksa konfigurasi SSH dan uji ulang koneksi.')

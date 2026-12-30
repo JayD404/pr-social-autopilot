@@ -12,9 +12,19 @@ async function fixture(cleanup: (fn: () => void) => void) {
   const listeners = new Set<() => void>()
   const monitor: Monitor = {
     snapshot: () => ({ ...store.inventory(), health: {}, processes: {}, alerts: [], history: [] }),
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    poll: vi.fn(async () => {}), probe: vi.fn(async () => 'tested'), apply: vi.fn(),
-    remove: vi.fn(), reset: vi.fn(), close: vi.fn(), pause: vi.fn(), rollback: vi.fn(), ack: vi.fn(),
+    subscribe(fn) {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    poll: vi.fn(async () => {}),
+    probe: vi.fn(async () => 'tested'),
+    apply: vi.fn(),
+    remove: vi.fn(),
+    reset: vi.fn(),
+    close: vi.fn(),
+    pause: vi.fn(),
+    rollback: vi.fn(),
+    ack: vi.fn(),
   }
   const server = createApp(store, monitor).listen(0, '127.0.0.1')
   cleanup(() => {
@@ -27,11 +37,29 @@ async function fixture(cleanup: (fn: () => void) => void) {
   if (!address || typeof address === 'string') throw Error('No port')
   const port = address.port
   let csrf = ''
-  function send(path: string, body?: unknown, headers = {}, method = body === undefined ? 'GET' : 'POST') {
+  function send(
+    path: string,
+    body?: unknown,
+    headers = {},
+    method = body === undefined ? 'GET' : 'POST',
+  ) {
     return new Promise<IncomingMessage>((resolve, reject) => {
-      const req = request({ hostname: '127.0.0.1', port, path, method, headers: {
-        host, origin: `http://${host}`, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json', ...headers,
-      } }, resolve)
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path,
+          method,
+          headers: {
+            host,
+            origin: `http://${host}`,
+            'X-CSRF-Token': csrf,
+            'Content-Type': 'application/json',
+            ...headers,
+          },
+        },
+        resolve,
+      )
       req.on('error', reject).end(JSON.stringify(body))
     })
   }
@@ -47,12 +75,17 @@ async function fixture(cleanup: (fn: () => void) => void) {
   return { store, monitor, listeners, snapshot, api, send }
 }
 
-test('restricts host, origin and mutations; keeps private files and oversized imports out', async ({ onTestFinished }) => {
+test('restricts host, origin and mutations; keeps private files and oversized imports out', async ({
+  onTestFinished,
+}) => {
   const { api, snapshot, monitor } = await fixture(onTestFinished)
   expect(snapshot.headers['cache-control']).toContain('no-store')
   expect(snapshot.headers['access-control-allow-origin']).toBeUndefined()
   expect((await api('/api/snapshot', undefined, { host: 'evil.test:3000' })).status).toBe(403)
-  expect((await api('/api/snapshot', undefined, { host: 'localhost:3000', origin: 'http://localhost:3000' })).status).toBe(200)
+  expect(
+    (await api('/api/snapshot', undefined, { host: 'localhost:3000', origin: 'http://localhost:3000' }))
+      .status,
+  ).toBe(200)
   for (const headers of [{ origin: 'http://evil.test' }, { origin: '' }, { 'X-CSRF-Token': '' }]) {
     expect((await api('/api/servers/poll', { id: 'instabox' }, headers)).status).toBe(403)
   }
@@ -75,19 +108,26 @@ test('forwards validated drafts, wake confirmation and probe ticket', async ({ o
   expect(monitor.apply).toHaveBeenCalledWith(draft, 'tested', true)
 })
 
-test('restore requires a fresh matching preview and replaces inventory once', async ({ onTestFinished }) => {
+test('restore requires a fresh matching preview and replaces inventory once', async ({
+  onTestFinished,
+}) => {
   const { api, store, monitor } = await fixture(onTestFinished)
   const backup = (await api('/api/backup')).data
   backup.accounts = []
   const preview = async () => (await api('/api/restore', { backup, mode: 'preview' })).data.ticket
-  const apply = (ticket: string, value = backup) => api('/api/restore', { backup: value, ticket, mode: 'apply' })
+  const apply = (ticket: string, value = backup) =>
+    api('/api/restore', { backup: value, ticket, mode: 'apply' })
   expect((await apply(await preview(), store.backup())).status).toBe(409)
   const stale = await preview()
   await api('/api/preferences', { ...backup.preferences, cpu: 71 })
   expect((await apply(stale)).status).toBe(409)
   const expired = await preview()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 301_000)
-  try { expect((await apply(expired)).status).toBe(409) } finally { clock.mockRestore() }
+  try {
+    expect((await apply(expired)).status).toBe(409)
+  } finally {
+    clock.mockRestore()
+  }
   expect(store.inventory().accounts.length).toBeGreaterThan(0)
   const ticket = await preview()
   expect((await apply(ticket)).status).toBe(200)
@@ -99,7 +139,9 @@ test('restore requires a fresh matching preview and replaces inventory once', as
   expect(monitor.remove).toHaveBeenCalledWith('instabox')
 })
 
-test('two streams share one monitor, receive changes and reconnect without polling', async ({ onTestFinished }) => {
+test('two streams share one monitor, receive changes and reconnect without polling', async ({
+  onTestFinished,
+}) => {
   const { api, send, listeners, monitor, store } = await fixture(onTestFinished)
   async function connect() {
     const response = await send('/api/events')
@@ -109,13 +151,17 @@ test('two streams share one monitor, receive changes and reconnect without polli
       for (;;) {
         const { value, done } = await lines.next()
         if (done) throw Error('Stream ended')
-        if (value.startsWith('data:')) return JSON.parse(value.slice(5))
+        if (value.startsWith('data:')) {
+          const payload = JSON.parse(value.slice(5))
+          if (payload.accounts) return payload
+        }
       }
     }
     expect(await next()).toEqual(monitor.snapshot())
     return { next, close: () => response.destroy() }
   }
-  const a = await connect(), b = await connect()
+  const a = await connect(),
+    b = await connect()
   expect(listeners.size).toBe(2)
   const account = { ...store.inventory().accounts[0], notes: 'updated' }
   expect((await api('/api/accounts', account)).status).toBe(200)
@@ -127,5 +173,57 @@ test('two streams share one monitor, receive changes and reconnect without polli
   const reconnected = await connect()
   reconnected.close()
   await vi.waitFor(() => expect(listeners.size).toBe(0))
+  expect(monitor.poll).not.toHaveBeenCalled()
+})
+
+test('finance notifications update two streams only on commit; invalid and stale requests cannot write', async ({
+  onTestFinished,
+}) => {
+  const { api, send, monitor } = await fixture(onTestFinished)
+  const batch = {
+    source: 'manual',
+    rows: [
+      {
+        kind: 'day',
+        op: 'upsert',
+        accountId: 'jigs',
+        date: '2026-12-30',
+        observedAt: '2026-12-30T01:00:00.000Z',
+        amount: '0.90',
+        provisional: false,
+      },
+    ],
+  }
+  const base = '/api/finance'
+  expect((await api(base + '/preview', batch, { Origin: 'https://example.com' })).status).toBe(403)
+  expect((await api(base + '/preview', { pad: 'a'.repeat(1024 * 1024) })).status).toBe(413)
+  const preview = await api(base + '/preview', batch)
+  expect(preview.status).toBe(200)
+  const streams = await Promise.all(
+    [1, 2].map(async () => {
+      const response = await send('/api/events')
+      const lines = createInterface({ input: response })[Symbol.asyncIterator]()
+      async function revision() {
+        while (true) {
+          const line = await lines.next()
+          if (line.done) throw Error('Stream ended')
+          if (line.value === 'event: finance')
+            return JSON.parse((await lines.next()).value!.slice(5)).revision
+        }
+      }
+      return { response, revision, initial: await revision() }
+    }),
+  )
+  const body = { batch, ticket: preview.data.ticket }
+  const receipt = await api(base + '/apply', body)
+  expect(receipt.status).toBe(200)
+  for (const stream of streams) {
+    expect(await stream.revision()).toBe(stream.initial + 1)
+    stream.response.destroy()
+  }
+  expect((await api(base + '/apply', body)).status).toBe(409)
+  const filter = '?from=2026-12-30&to=2026-12-30&currency=USD&unit=day&accountId=jigs'
+  expect((await api(base + '/rows' + filter + '&kind=day')).data.rows).toHaveLength(1)
+  expect((await api(base + '/report' + filter)).data.cards.earnings.value).toBe('0.9')
   expect(monitor.poll).not.toHaveBeenCalled()
 })
