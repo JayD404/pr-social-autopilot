@@ -1,0 +1,158 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import express, { type ErrorRequestHandler, type Express, type Response } from 'express'
+import { z } from 'zod'
+import { accountSchema, backupSchema, idSchema, preferencesSchema, serverSchema } from '../shared/schema.ts'
+import type { Monitor } from '../shared/telemetry.ts'
+import type { Store } from './store.ts'
+
+const hosts = new Set(['localhost:3000', '127.0.0.1:3000'])
+const action = z.strictObject({ id: idSchema, confirmWake: z.boolean().optional() })
+const draftRequest = z.strictObject({ draft: serverSchema, confirmWake: z.boolean().optional() })
+const ticketSchema = z.string().min(1).max(128)
+const applyRequest = draftRequest.extend({ ticket: ticketSchema })
+const ackRequest = action.extend({ id: z.string().min(1).max(512) })
+const restoreRequest = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('preview'), backup: backupSchema }),
+  z.strictObject({ mode: z.literal('apply'), backup: backupSchema, ticket: ticketSchema }),
+])
+
+function reject(res: Response, status: number, code: string, message: string) {
+  res.status(status).json({ code, message })
+}
+
+export function createApp(store: Store, monitor: Monitor): Express {
+  const app = express()
+  const csrf = randomUUID()
+  const streams = new Set<() => void>()
+  let preview: { ticket: string; digest: string; expires: number } | undefined
+  app.disable('x-powered-by')
+  app.disable('etag')
+  app.use((req, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
+      'Cross-Origin-Resource-Policy': 'same-origin' })
+    const { host, origin } = req.headers
+    const mutation = !['GET', 'HEAD'].includes(req.method)
+    if (!host || !hosts.has(host) || (origin !== undefined && origin !== `http://${host}`)
+      || (mutation && (!origin || req.get('X-CSRF-Token') !== csrf))) {
+      return reject(res, 403, 'FORBIDDEN', 'Permintaan ditolak. Muat ulang halaman lokal.')
+    }
+    next()
+  })
+  app.use('/api', express.json({ limit: '1mb' }))
+  app.get('/api/snapshot', (_req, res) => res.json({ ...monitor.snapshot(), csrf }))
+  app.get('/api/backup', (_req, res) => res.attachment('control-center.json').json(store.backup()))
+  app.get('/api/events', (req, res) => {
+    res.type('text/event-stream')
+    if (req.method === 'HEAD') return res.end()
+    // A slow tab only needs the latest snapshot once its socket drains.
+    let pending = false
+    function send() {
+      if (res.destroyed || pending) return
+      if (res.writableNeedDrain) {
+        pending = true
+        res.once('drain', () => { pending = false; send() })
+        return
+      }
+      res.write(`data: ${JSON.stringify(monitor.snapshot())}\n\n`)
+    }
+    send()
+    streams.add(send)
+    const unsubscribe = monitor.subscribe(send)
+    const heartbeat = setInterval(() => {
+      if (!res.writableNeedDrain) res.write(': heartbeat\n\n')
+    }, 15_000)
+    res.once('close', () => {
+      clearInterval(heartbeat)
+      streams.delete(send)
+      unsubscribe()
+    })
+  })
+
+  // Inventory writes bypass the monitor's own subscription notifications.
+  function inventoryChanged(res: Response) {
+    for (const send of streams) send()
+    res.json({ ok: true })
+  }
+  app.post('/api/accounts', (req, res) => {
+    store.saveAccount(accountSchema.parse(req.body))
+    inventoryChanged(res)
+  })
+  app.post('/api/preferences', (req, res) => {
+    store.savePreferences(preferencesSchema.parse(req.body))
+    inventoryChanged(res)
+  })
+  app.delete('/api/accounts/:id', (req, res) => {
+    store.removeAccount(idSchema.parse(req.params.id))
+    inventoryChanged(res)
+  })
+  app.delete('/api/servers/:id', (req, res) => {
+    const id=idSchema.parse(req.params.id)
+    store.removeServer(id)
+    monitor.remove(id)
+    res.json({ ok: true })
+  })
+  app.post('/api/servers/probe', async (req, res) => {
+    const { draft, confirmWake } = draftRequest.parse(req.body)
+    res.json({ ticket: await monitor.probe(draft, confirmWake) })
+  })
+  app.post('/api/servers/apply', (req, res) => {
+    const { draft, ticket, confirmWake } = applyRequest.parse(req.body)
+    monitor.apply(draft, ticket, confirmWake)
+    res.json({ ok: true })
+  })
+  app.post('/api/servers/poll', async (req, res) => {
+    const { id, confirmWake } = action.parse(req.body)
+    await monitor.poll(id, confirmWake)
+    if (monitor.snapshot().health[id]?.error) return reject(res, 502, 'READ_FAILED', 'Gagal membaca metrik. Periksa koneksi server.')
+    res.json({ ok: true })
+  })
+  app.post('/api/servers/pause', (req, res) => {
+    monitor.pause(action.parse(req.body).id)
+    res.json({ ok: true })
+  })
+  app.post('/api/servers/rollback', (req, res) => {
+    monitor.rollback(action.parse(req.body).id)
+    res.json({ ok: true })
+  })
+  app.post('/api/alerts/ack', (req, res) => {
+    const { id } = ackRequest.parse(req.body)
+    monitor.ack(id)
+    res.json({ ok: true })
+  })
+  app.post('/api/restore', (req, res) => {
+    const body = restoreRequest.parse(req.body)
+    const digest = createHash('sha256').update(JSON.stringify([body.backup, store.inventory()])).digest('hex')
+    if (body.mode === 'preview') {
+      const conflicts = store.restore(body.backup, 'preview')
+      preview = { ticket: randomUUID(), digest, expires: Date.now() + 300_000 }
+      return res.json({ ticket: preview.ticket, conflicts })
+    }
+    const current = preview
+    if (current?.ticket === body.ticket) preview = undefined
+    if (!current || current.ticket !== body.ticket || current.digest !== digest || current.expires <= Date.now()) {
+      return reject(res, 409, 'STALE_PREVIEW', 'Pratinjau ulang sebelum mengganti seluruh inventaris dan preferensi.')
+    }
+    store.restore(body.backup, 'apply')
+    monitor.reset()
+    res.json({ ok: true })
+  })
+  app.use(express.static(fileURLToPath(new URL('../dist/', import.meta.url)), { redirect: false }))
+  app.use((_req, res) => reject(res, 404, 'NOT_FOUND', 'Tidak ditemukan.'))
+  const handleError: ErrorRequestHandler = (error, req, res, next) => {
+    if (res.headersSent) return next(error)
+    if (error?.status === 413) return reject(res, 413, 'TOO_LARGE', 'Ukuran JSON maksimal 1 MiB.')
+    if (error instanceof z.ZodError || error?.type === 'entity.parse.failed') {
+      return reject(res, 400, 'INVALID_REQUEST', 'Format data tidak valid.')
+    }
+    if (error?.errstr === 'constraint failed' && req.method === 'DELETE') {
+      return reject(res, 409, 'IN_USE', 'Server masih dirujuk akun.')
+    }
+    if (req.path === '/api/servers/probe' || req.path === '/api/servers/apply') {
+      return reject(res, 400, 'RETEST', 'Periksa konfigurasi SSH dan uji ulang koneksi.')
+    }
+    reject(res, 400, 'INVALID_REQUEST', 'Permintaan gagal. Periksa data dan konfigurasi lokal.')
+  }
+  app.use(handleError)
+  return app
+}

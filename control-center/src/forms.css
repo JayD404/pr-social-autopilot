@@ -1,0 +1,76 @@
+.cc-stack, .cc-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 18px;
+}
+.cc-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px }
+.cc-section, .cc-dialog { padding: clamp(16px, 3vw, 24px) }
+.cc-section h2 + .cc-hint { margin-block: 6px 18px }
+.cc-row, .cc-actions, .cc-identity { display: flex; align-items: center; gap: 12px }
+.cc-row, .cc-actions { flex-wrap: wrap; justify-content: space-between }
+.cc-actions { justify-content: flex-end; gap: 8px }
+.cc-identity svg, .cc-hint, .cc-empty, .cc-diff del { color: var(--muted) }
+.cc-hint { font-size: 13px }
+.cc-success { color: var(--green) }
+.cc-warning { color: #fbd290 }
+.cc-stack [role=alert], .btn.cc-danger { color: #ffb1a4 }
+.btn.cc-danger { background: #412524; border-color: #814039 }
+.btn.cc-danger:hover { background: #5c302d }
+.cc-list { padding-inline: clamp(14px, 2vw, 22px) }
+.cc-item {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 10px 20px;
+  padding-block: 18px;
+}
+.cc-account { grid-template-columns: 1fr 1fr 1.3fr auto }
+.cc-item .btn { padding: 8px 10px }
+.cc-item + .cc-item, .cc-section .cc-item { border-top: 1px solid var(--line) }
+.cc-section .cc-item:last-child { padding-bottom: 0 }
+.cc-wide { grid-column: 1/-1; white-space: pre-wrap }
+.cc-empty { text-align: center; padding: 34px 0 }
+.cc-dialog {
+  width: min(540px, 94vw);
+  max-height: 92dvh;
+  border: 1px solid #39404a;
+  border-radius: 14px;
+  box-shadow: 0 20px 70px #0008;
+  overflow-wrap: anywhere;
+}
+.cc-dialog h1 { font-size: 20px; letter-spacing: -.4px; margin-bottom: 20px }
+.cc-dialog .cc-actions { padding-top: 16px; border-top: 1px solid var(--line) }
+.cc-stack label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 500 }
+.cc-stack :is(input:not([type=checkbox]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 8px 11px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid #414954;
+  border-radius: 7px;
+  font-weight: 400;
+}
+.cc-stack textarea { resize: vertical }
+.cc-stack label.cc-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer }
+.cc-check input { accent-color: var(--green); flex: none; width: 16px; height: 16px; margin-top: 2px }
+.cc-stack input::file-selector-button { margin-right: 12px; color: var(--green); cursor: pointer }
+.cc-stack form.cc-row { align-items: end }
+.cc-search { position: relative; flex: 1 1 220px; max-width: 360px; min-width: 0 }
+.cc-search svg { position: absolute; left: 12px; top: calc(50% - 8px); color: var(--muted) }
+.cc-stack .cc-search input[type=search] { padding-left: 38px }
+.cc-diff { padding: 13px 16px; background: var(--bg); border-left: 2px solid #535f6a; font-size: 13px; line-height: 1.8 }
+.cc-diff strong { display: block; margin-bottom: 3px }
+@media (max-width: 1020px) {
+  .cc-list .cc-item, .cc-section .cc-item { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .cc-item .cc-actions { grid-column: 1/-1; justify-content: flex-start }
+}
+@media (max-width: 540px) {
+  .cc-grid { grid-template-columns: minmax(0,1fr) }
+  .cc-search { flex-basis: 100%; max-width: none }
+  .cc-item { gap: 12px }
+  .cc-item > div:nth-child(3):not(.cc-actions) { grid-column: 1/-1 }
+  .cc-stack :is(input, select, textarea) { font-size: 16px }
+}
