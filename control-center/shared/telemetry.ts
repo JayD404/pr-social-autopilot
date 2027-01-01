@@ -1,4 +1,5 @@
 import type { Inventory, Server } from './schema.ts'
+import type { BalanceSettings, RawBalance, Reading as BalanceReading } from './balances.ts'
 
 export type Target = Pick<Server, 'kind' | 'alias'>
 export type CursorMap = Record<string, string>
@@ -19,6 +20,7 @@ export type Reading = {
   disk: number
   uptime: number
   cursors: CursorMap
+  balances?: Record<string, RawBalance>
   sources: Record<string, { running: boolean | null; events: LogEvent[]; gap?: boolean }>
 }
 export type Sample = {
@@ -60,6 +62,8 @@ export type Snapshot = Inventory & {
   processes: Record<string, ProcessInfo>
   alerts: Alert[]
   history: Sample[]
+  balances: Record<string, BalanceReading>
+  balanceSettings: BalanceSettings
 }
 export type ServerDraft = Server
 export interface Monitor {

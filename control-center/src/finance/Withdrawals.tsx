@@ -1,4 +1,5 @@
 import { usd } from '../../shared/money'
+import Skeleton from '../Skeleton.tsx'
 import type { Row } from '../../shared/finance'
 import { useReport, useRows } from './client'
 import { dollars, OfficialSite, Reminders, type WalletProps } from './Wallet'
@@ -24,7 +25,7 @@ function WithRates(props: WalletProps) {
 }
 
 function History({ query, accounts, edit, rates }: WalletProps & { rates: Rate[] }) {
-  const { rows, error } = useRows(query, 'withdrawal')
+  const { rows, error, loading } = useRows(query, 'withdrawal')
   const report = useReport(query)
   const names = new Map(accounts.map((account) => [account.id, account.alias]))
   const history = rows
@@ -72,13 +73,18 @@ function History({ query, accounts, edit, rates }: WalletProps & { rates: Rate[]
         <p>Catatan lokal tidak mengubah saldo atau total Paid out menurut Wallet.</p>
         {error ? (
           <p role="alert">Riwayat gagal dimuat: {error}</p>
-        ) : !history.length ? (
+        ) : loading ? <Skeleton label="Memuat penarikan…" /> : !history.length ? (
           <p>Belum ada penarikan dalam periode ini.</p>
         ) : (
           <>
             <div className="wallet-line wallet-total">
               <span>WD tercatat berstatus Paid ({paid.length})</span>
-              <strong>{paid.length ? money(total, converted) : '—'}</strong>
+              <strong key={total.toString()}>{paid.length ? money(total, converted) : '—'}</strong>
+              <div className="wdCounts">
+                {(['Paid', 'Pending', 'Rejected'] as const).map(status => (
+                  <span key={status} data-status={status}>{status} · {history.filter(({row}) => row.status === status).length}</span>
+                ))}
+              </div>
             </div>
             <div className="wallet-scroll" role="region" tabIndex={0} aria-label="Riwayat penarikan">
               <table aria-label="Penarikan lokal">

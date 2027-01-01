@@ -114,7 +114,7 @@ test('mobile_keyboard', async ({ page }) => {
     await page.goto('/#' + route)
     const button = page.getByRole('button', { name: /Perbarui Data/i })
     await expect(button).toBeVisible()
-    await expect(page.locator(`nav a[href="#${route}"]`)).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator(`nav a[href="/${route}"]`)).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await fits()
     await button.focus()

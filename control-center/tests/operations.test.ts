@@ -71,7 +71,8 @@ it('reports both windows, retains boundary evidence, clears targets and preserve
       servers: [{ id: 'vm', label: 'VM', kind: 'lightsail', alias: '', paused: false, interval: 30 }],
       preferences: { timezone: 'UTC', cpu: 70, ram: 70, disk: 75 },
       accounts: [], health: { vm: { connected: false, stale: true, lastSuccess: null, retryAt: now + 30000 } },
-      processes: {}, history: [], alerts: [],
+      processes: {}, history: [], alerts: [], balances: {},
+      balanceSettings: { limit: '', overrides: {}, minutes: 30, enabled: false },
     }
     store.record('vm', now - 8 * day, 'down', 30)
     store.record('vm', now - 7 * day - 30000, 'up', 30)

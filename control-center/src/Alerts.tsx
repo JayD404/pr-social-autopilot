@@ -13,6 +13,9 @@ function severity(alert: Alert & { severity?: string }) {
 }
 
 export function alertLink(alert: Alert) {
+  if (/^Saldo /.test(alert.message)) {
+    return '/saldo' + (alert.accountId ? '?' + new URLSearchParams({ account: alert.accountId }) : '')
+  }
   return (
     '/logs?' +
     new URLSearchParams({

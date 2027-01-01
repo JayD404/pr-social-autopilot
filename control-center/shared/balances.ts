@@ -7,6 +7,21 @@ export const reading = z.object({
   status: z.enum(['Aktif', 'Suspicious', 'Restricted', 'Tidak diketahui']),
 })
 export type Reading = z.infer<typeof reading>
+export const rawBalance = z.object({
+  username: z.string().trim().min(1).max(100),
+  balance: amount,
+  status: z.enum(['active', 'suspicious', 'restricted', 'unknown']),
+  checkedAt: z.number().int().nonnegative(),
+})
+export type RawBalance = z.infer<typeof rawBalance>
+const threshold = z.union([z.literal(''), amount.refine(v => amount.safeParse(v).success && units(v) > 0n)])
+export const balanceSettingsSchema = z.strictObject({
+  limit: threshold,
+  overrides: z.record(z.string(), threshold),
+  minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
+  enabled: z.boolean(),
+})
+export type BalanceSettings = z.infer<typeof balanceSettingsSchema>
 export function units(value: string) {
   const [whole, fraction = ''] = value.split('.')
   return BigInt(whole + fraction.padEnd(8, '0'))

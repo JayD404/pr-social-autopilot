@@ -6,6 +6,7 @@ import type { Metric } from '../../shared/report'
 import type { Account } from '../../shared/schema'
 import { useReport } from './client'
 import './wallet.css'
+import Skeleton from '../Skeleton.tsx'
 
 export type WalletProps = { query: Query; edit: (row?: Row) => void; accounts: Account[] }
 
@@ -93,17 +94,19 @@ export function Wallet({ query, edit }: WalletProps) {
   }, [])
   const now = Date.now()
   if (error) return <p role="alert">Wallet gagal dimuat: {error}</p>
-  if (!data) return <p role="status">Memuat Wallet…</p>
+  if (!data) return <Skeleton label="Memuat Wallet…" count={query.accountId ? 1 : 3} />
   return (
     <div className="wallet-view">
       <OfficialSite />
       {!data.accounts.length && <p>Tidak ada akun untuk filter ini.</p>}
-      {data.accounts.map(({ id, alias, stats, methods, archived }) => {
+      <div className="walletCards">
+      {data.accounts.map(({ id, alias, stats, methods, archived }, index) => {
         const active = methods.filter((row) => row.kind === 'method' && row.op !== 'clear')
         return (
           <section key={id} aria-label={alias} className="wallet-panel">
             <div className="wallet-line">
               <h2>
+                <span aria-hidden className={`avatar tone${index%3}`}>{alias.slice(0,2).toUpperCase()}</span>
                 {alias}
                 {archived && ' (diarsipkan)'}
               </h2>
@@ -129,9 +132,9 @@ export function Wallet({ query, edit }: WalletProps) {
               {Object.entries(labels).map(([field, label]) => {
                 const metric = stats[field]
                 return (
-                  <div key={field}>
+                  <div key={field} data-field={field}>
                     <dt>{label}</dt>
-                    <dd>
+                    <dd key={metric?.value}>
                       {field === 'payoutCount'
                         ? (metric?.value ?? '—')
                         : valueOf(metric, query.currency)}
@@ -173,6 +176,7 @@ export function Wallet({ query, edit }: WalletProps) {
           </section>
         )
       })}
+      </div>
       <Reminders messages={data.notifications} />
     </div>
   )

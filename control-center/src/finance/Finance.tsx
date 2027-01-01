@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowUpRight, Plus } from 'lucide-react'
+import Skeleton from '../Skeleton.tsx'
+import { ArrowUpRight, Plus, WalletCards, Coins, Send, ChartSpline } from 'lucide-react'
 import type { Query, Row } from '../../shared/finance.ts'
 import type { Metric } from '../../shared/report.ts'
 import type { Snapshot } from '../../shared/telemetry.ts'
@@ -61,7 +62,7 @@ function Summary({ query, timezone, alerts }: { query: Query; timezone: string; 
         {error}
       </p>
     )
-  if (!data) return null
+  if (!data) return alerts ? null : <Skeleton label="Memuat ringkasan keuangan…" count={4} />
   if (alerts)
     return data.notifications.length ? (
       <section className="panel cc-section">
@@ -76,14 +77,16 @@ function Summary({ query, timezone, alerts }: { query: Query; timezone: string; 
   return (
     <div className="summaryTiles">
       {cards.map(([key, label, target]) => {
+        const Icon = { balance: WalletCards, today: Coins, paidOut: Send, profit: ChartSpline }[key]
         const m = data.cards[key]
         return (
-          <a key={key} href={'#' + target}>
+          <a key={key} href={'/' + target} data-incomplete={m.stale || m.partial}>
             <span>
+              <Icon size={16} aria-hidden />
               {label}
               <ArrowUpRight size={15} aria-hidden />
             </span>
-            <strong>{money(m.value, query.currency)}</strong>
+            <strong key={m.value}>{money(m.value, query.currency)}</strong>
             <small>{note(m, timezone)}</small>
             {m.count != null && (
               <small>
@@ -133,7 +136,7 @@ export function Finance({ page, data }: { page: string; data: Snapshot }) {
   if (page === 'accounts')
     return (
       <p className="financeLink">
-        <a href="#earnings">Lihat performa dan arsip akun →</a>
+        <a href="/earnings">Lihat performa dan arsip akun →</a>
       </p>
     )
   const overview = page === 'overview'
@@ -239,7 +242,7 @@ export function Finance({ page, data }: { page: string; data: Snapshot }) {
           {!valid ? (
             <p role="alert">Pilih tanggal berurutan, maksimal 10 tahun.</p>
           ) : (
-            <Suspense fallback={<p>Memuat tampilan…</p>}>
+            <Suspense fallback={<Skeleton label="Memuat tampilan…" count={2} />}>
               {page === 'earnings' && <Earnings {...props} />}
               {page === 'wallet' && <Wallet {...props} />}
               {page === 'withdrawals' && <Withdrawals {...props} />}

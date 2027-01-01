@@ -53,24 +53,28 @@ export function AccountBalance({id}:{id:string}) {
 export function BalanceSettings() {
   const {settings, rows, save, demo, error} = useBalances()
   const [message,setMessage] = useState('')
-  return <form className="panel cc-section cc-stack" onChange={()=>setMessage('')} onSubmit={e=>{
+  const [busy,setBusy] = useState(false)
+  return <form className="panel cc-section cc-stack" onChange={()=>setMessage('')} onSubmit={async e=>{
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const usd = (name:string) => normalize(String(form.get(name) ?? ''))
     const result = preferences.safeParse({limit:usd('limit'), minutes:Number(form.get('minutes')), enabled:form.has('enabled'),
       overrides:Object.fromEntries(rows.map(({account:a})=>[a.id,usd(`limit:${a.id}`)]))})
     if (!result.success) return setMessage('Masukkan batas USD positif, maksimal 8 angka desimal, atau kosongkan.')
-    save(result.data); setMessage('Pengaturan simulasi disimpan di browser ini.')
+    setBusy(true)
+    try { await save(result.data); setMessage(demo ? 'Pengaturan simulasi disimpan di browser ini.' : 'Pengaturan saldo disimpan.') }
+    catch (err) { setMessage(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan saldo.') }
+    finally { setBusy(false) }
   }}>
     <h2>Saldo &amp; Notifikasi</h2>
-    <p className="cc-hint">{demo ? 'Simulasi lokal · Notifikasi hanya di dashboard. ' : 'Monitoring belum terhubung. '}Tanpa batas, tidak ada peringatan threshold. Data usang setelah dua interval.</p>
-    <fieldset className="cc-grid" disabled={!demo}>
+    <p className="cc-hint">{demo ? 'Simulasi lokal · Notifikasi hanya di dashboard. ' : 'Saldo dibaca dari file runner di VPS melalui SSH. '}Tanpa batas, tidak ada peringatan threshold. Data usang setelah dua interval.</p>
+    <fieldset className="cc-grid" disabled={busy}>
       <label>Threshold global (USD)<input name="limit" inputMode="decimal" placeholder="Belum diatur" defaultValue={settings.limit}/></label>
       <label>Interval pemeriksaan<select name="minutes" defaultValue={settings.minutes}>{[15,30,60].map(m=><option key={m} value={m}>{m} menit</option>)}</select></label>
       {rows.map(({account:a})=><label key={a.id}>Batas {a.alias} (USD)<input name={`limit:${a.id}`} inputMode="decimal" defaultValue={settings.overrides[a.id]} placeholder="Ikuti global"/></label>)}
     </fieldset>
-    <label className="balToggle"><input disabled={!demo} type="checkbox" name="enabled" defaultChecked={settings.enabled}/>Aktifkan peringatan saldo</label>
-    <div className="cc-actions"><button disabled={!demo} className="btn primary">Simpan pengaturan saldo</button><span role="status">{error ? 'Penyimpanan browser tidak tersedia.' : message}</span></div>
+    <label className="balToggle"><input disabled={busy} type="checkbox" name="enabled" defaultChecked={settings.enabled}/>Aktifkan peringatan saldo</label>
+    <div className="cc-actions"><button disabled={busy} className="btn primary">Simpan pengaturan saldo</button><span role="status">{error ? 'Penyimpanan browser tidak tersedia.' : message}</span></div>
   </form>
 }
 
@@ -113,7 +117,8 @@ export default function Balances({zone,accountId}:{zone:string;accountId?:string
     {demo ? <div className="balHead"><span className="balDemo"><FlaskConical size={15}/>Simulasi lokal</span>
       <span>Pilih akun untuk menguji saldo. Tidak terhubung ke VPS.</span>
       <button className="btn" onClick={()=>{if(confirm('Reset data contoh, pengaturan saldo, dan peringatan simulasi?')) reset()}}>Reset simulasi</button></div>
-      : <p>Belum terhubung ke sumber saldo.</p>}
+      : !rows.some(r=>r.sample) ? <p>Belum ada data saldo dari VPS. Pastikan runner sudah menulis file <code>balance-*.json</code>.</p> : null}
+
     {error && <p role="alert">Simulasi tidak dapat disimpan di browser ini.</p>}
     <Stats />
     <section className="panel balPanel">

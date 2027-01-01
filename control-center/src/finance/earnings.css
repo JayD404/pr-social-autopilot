@@ -49,7 +49,7 @@
   margin: 1.6rem 0 0.7rem;
 }
 .earn-total,
-.earn-account > :last-child {
+.earn-amount {
   text-align: right;
 }
 .earn-total b {
@@ -160,7 +160,7 @@
     gap: 0.7rem;
   }
   .earn-total,
-  .earn-account > :last-child {
+  .earn-amount {
     text-align: left;
   }
   .earn-total .earn-origin,
@@ -177,4 +177,87 @@
   .earn-panel summary {
     min-height: 44px;
   }
+}
+.earn-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+@container (inline-size >= 65rem) {
+  .earn-split { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+}
+.earn-split > .earn-panel {
+  container: earningsCard / inline-size;
+  padding: clamp(15px, 1.6cqi, 22px);
+}
+.shell .earn-trend {
+  background: radial-gradient(ellipse 60% 155px at 92% 0, #1a5b4a65, transparent), linear-gradient(120deg,#142328,#0c151a 85%);
+}
+.earn-split h2, .earn-mode {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.earn-split h2 svg { color: var(--green); }
+.earn-compare h2 svg { color: var(--blue); }
+.earn-split .earn-head p, .earn-compare > p { font-size: 12px; }
+.earn-trend .earn-total b { font-size: 2.1rem; line-height: 1.1; }
+.earn-coverage { margin-block: 12px; gap: 6px; }
+.earn-coverage span {
+  background: #ffffff08;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.earn-coverage .earn-warning { background: #ffb54d12; }
+.earn-mode { justify-content: space-between; font-size: 12px; color: var(--muted); }
+.earn-bars { padding-block: 6px; }
+.earn-bars li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: max-content minmax(0,1fr) minmax(6rem, 20%);
+  gap: 14px;
+  padding-block: 8px;
+}
+.earn-bars time { color: #c0d2d8; font-size: 13px; }
+.earn-bars b { text-align: end; font-weight: 600; }
+.earn-bars small { color: #f8c683; font-size: 11px; }
+.earn-track { background: #ffffff0a; block-size: 12px; border-radius: 4px; }
+.earn-track i {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: linear-gradient(95deg, #138878, #54f2bf);
+  box-shadow: inset 0 2px #ffffff52, inset 0 -3px #003d353b;
+  transform-origin: left;
+}
+.earn-bars li:hover .earn-track i { filter: brightness(1.15); }
+.earn-trend figcaption { font-size: 12px; margin-block: 5px 10px; }
+.earn-trend summary { padding-block: 12px 0; font-size: 13px; }
+.earn-compare .earn-account {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) minmax(0,1.6fr);
+  align-items: center;
+  gap: 10px;
+}
+.earn-compare .earn-amount { text-align: end; }
+.earn-compare .earn-origin { justify-content: flex-end; font-size: 11px; }
+.earn-account .earn-track { grid-column: 2/-1; block-size: 5px; }
+.earn-account .earn-track i { background: var(--green); box-shadow: none; }
+.earn-account .tone1 ~ .earn-track i { background: var(--blue); }
+.earn-account .tone2 ~ .earn-track i { background: #f4c6a5; }
+@container earningsCard (inline-size < 36rem) {
+  .earn-head { align-items: start; flex-direction: column; }
+  .earn-total { text-align: start; }
+  .earn-total .earn-origin { justify-content: flex-start; }
+  .earn-bars li { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .earn-bars .earn-track { grid-area: 2/1/3/-1; block-size: 8px; }
+  .earn-bars small { display: inline; margin-inline-start: 6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion=on] .earn-track i { animation: sweep .52s cubic-bezier(.18,.76,.28,1) backwards; }
+  [data-motion=on] :is(.earn-account,.earn-bars li):nth-of-type(2) i { animation-delay: 55ms; }
+  [data-motion=on] :is(.earn-account,.earn-bars li):nth-of-type(3) i { animation-delay: 110ms; }
 }

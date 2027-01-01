@@ -1,14 +1,11 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { z } from 'zod'
-import { amount, assess, dollars, reading, transition, units, type Reading } from '../shared/balances.ts'
+import { assess, balanceSettingsSchema as preferences, dollars, reading, transition, units, type Reading } from '../shared/balances.ts'
+import { mutate } from './api.ts'
 import type { Alert, Snapshot } from '../shared/telemetry.ts'
 
 const key = 'panel-saldo-simulation-v1'
-const threshold = z.union([z.literal(''), amount.refine(v => amount.safeParse(v).success && units(v) > 0n)])
-export const preferences = z.object({
-  limit: threshold, overrides: z.record(z.string(), threshold),
-  minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]), enabled: z.boolean(),
-})
+export { preferences }
 const store = z.object({
   settings: preferences,
   readings: z.record(z.string(), reading), above: z.record(z.string(), z.boolean()),
@@ -61,7 +58,6 @@ export function useBalancePreview(data?: Snapshot) {
   const initial = demo && !Object.keys(state.readings).length && accounts.length > 0
   const current = initial ? {...state, readings:example(accounts, now).readings} : state
   useEffect(() => {
-    if (!demo) return
     const timer = setInterval(() => setNow(Date.now()), 30000)
     return () => clearInterval(timer)
   }, [])
@@ -72,10 +68,12 @@ export function useBalancePreview(data?: Snapshot) {
     }
   }, [state, initial, !!data])
   const {settings, readings} = current
+  const activeSettings = demo ? settings : (data?.balanceSettings ?? empty.settings)
+  const activeReadings = demo ? readings : (data?.balances ?? {})
   const rows = accounts.map(account => {
-    const sample = readings[account.id]
+    const sample = activeReadings[account.id]
     return {account, sample, server:data?.servers.find(s => s.id === account.serverId)?.label ?? '—',
-      ...assess(sample, settings.overrides[account.id] || settings.limit, settings.minutes, now)}
+      ...assess(sample, activeSettings.overrides[account.id] || activeSettings.limit, activeSettings.minutes, now)}
   })
   const fresh = rows.filter(r => r.value !== null)
   const total = fresh.length ? fresh.reduce((sum,r) => sum + r.value!, 0n) : null
@@ -88,23 +86,26 @@ export function useBalancePreview(data?: Snapshot) {
       return update(changed, [account], time, old)
     })
   }
-  function save(settings: Store['settings']) {
-    if (!demo) return
+  async function save(next: Store['settings']) {
+    if (!demo) {
+      await mutate('/api/balance-settings', next)
+      return
+    }
     setState(old => {
       const above = {...old.above}
       for (const {id} of accounts) {
-        const limit = settings.overrides[id] || settings.limit
+        const limit = next.overrides[id] || next.limit
         const prior = old.settings.overrides[id] || old.settings.limit
         if ((limit && units(limit)) !== (prior && units(prior))) above[id] = false
       }
-      return update({...old, settings, above}, accounts, Date.now())
+      return update({...old, settings: next, above}, accounts, Date.now())
     })
   }
   function ack(id?: string) {
     setState(old => ({...old, alerts:old.alerts.map(a => !id || id === a.id ? {...a,read:true} : a)}))
   }
-  return {demo, rows, total, count:fresh.length, ready:rows.filter(r=>r.ready).length, settings, save, simulate,
-    now, alerts:current.alerts as Alert[], ack, error, reset:() => { if (demo) {setNow(Date.now()); setState(example(accounts,Date.now()))} }}
+  return {demo, rows, total, count:fresh.length, ready:rows.filter(r=>r.ready).length, settings: activeSettings, save, simulate,
+    now, alerts:(demo ? current.alerts : []) as Alert[], ack, error, reset:() => { if (demo) {setNow(Date.now()); setState(example(accounts,Date.now()))} }}
 }
 export const BalanceContext = createContext<ReturnType<typeof useBalancePreview> | null>(null)
 export function useBalances() {

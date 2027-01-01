@@ -12,6 +12,7 @@ import {
   preferencesSchema,
   serverSchema,
 } from '../shared/schema.ts'
+import { balanceSettingsSchema } from '../shared/balances.ts'
 import type { Monitor } from '../shared/telemetry.ts'
 import type { Store } from './store.ts'
 import { createLedger } from './finance/ledger.ts'
@@ -129,6 +130,11 @@ export function createApp(
   app.post('/api/accounts', (req, res) => {
     store.saveAccount(accountSchema.parse(req.body))
     inventoryChanged(res)
+  })
+  app.post('/api/balance-settings', (req, res) => {
+    store.saveBalanceSettings(balanceSettingsSchema.parse(req.body))
+    for (const send of streams) send()
+    res.json({ ok: true })
   })
   app.post('/api/preferences', (req, res) => {
     store.savePreferences(preferencesSchema.parse(req.body))

@@ -73,5 +73,5 @@ export function useReport(q: Query) {
 }
 export function useRows(q: Query, kind?: Row['kind']) {
   const { data, error } = useRead(`/rows?${queryString(q)}${kind ? '&kind=' + kind : ''}`, allRows)
-  return { rows: data ?? [], error }
+  return { rows: data ?? [], error, loading: data === null && !error }
 }

@@ -3,6 +3,7 @@ import type { Query, Row } from '../../shared/finance.ts'
 import type { Account } from '../../shared/schema.ts'
 import { useReport, useRows } from './client.ts'
 import './reports.css'
+import Skeleton from '../Skeleton.tsx'
 
 type Props = { query: Query; edit: (row?: Row) => void; accounts: Account[] }
 const fields = {
@@ -121,8 +122,9 @@ export function Reports(props: Props) {
   const { data, error } = useReport(query)
   const interval = { day: 'harian', week: 'mingguan', month: 'bulanan' }[query.unit]
   if (error) return <p role="alert">Laporan gagal dimuat: {error}</p>
-  if (!data) return <p role="status">Memuat laporan…</p>
+  if (!data) return <Skeleton label="Memuat laporan…" />
   const { coverage, cards, series } = data
+  const plotted = series.filter(p => p.earnings !== null || p.expenses !== null)
   const amount = (value: string | null) => money(value, query.currency)
   return (
     <div className="finance-reports">
@@ -133,12 +135,12 @@ export function Reports(props: Props) {
         </p>
         <dl>
           {keys.map((key) => (
-            <div key={key}>
+            <div key={key} data-field={key}>
               <dt>
                 {fields[key]}
                 {cards[key].partial && (key === 'profit' ? ' sementara' : ' (subtotal)')}
               </dt>
-              <dd>{amount(cards[key].value)}</dd>
+              <dd key={cards[key].value}>{amount(cards[key].value)}</dd>
             </div>
           ))}
         </dl>
@@ -155,16 +157,17 @@ export function Reports(props: Props) {
         <h2>
           Pendapatan vs biaya {interval} · {query.currency}
         </h2>
-        {series.some((p) => p.earnings !== null || p.expenses !== null) && (
-          <ResponsiveContainer width="100%" height={235}>
+        {plotted.length > 0 && <p>{plotted.length} dari {series.length} periode memiliki pendapatan atau biaya tercatat.</p>}
+        {plotted.length > 0 && (
+          <ResponsiveContainer width="100%" height={plotted.length <= 6 ? 150 : 195}>
             <BarChart
-              data={series.map((p) => ({
+              data={plotted.map((p) => ({
                 ...p,
                 income: p.earnings == null ? null : Number(p.earnings),
                 cost: p.expenses == null ? null : Number(p.expenses),
               }))}
             >
-              <XAxis dataKey="date" tickFormatter={(v) => v.slice(0, 7)} />
+              <XAxis dataKey="date" tickFormatter={(v) => query.unit === 'month' ? v.slice(0, 7) : v.slice(5)} stroke="var(--muted)" fontSize={12} />
               <YAxis width="auto" />
               <Tooltip
                 contentStyle={{ background: 'var(--panel)', borderColor: 'var(--line)' }}
@@ -212,7 +215,7 @@ export function Reports(props: Props) {
               {series.map((p) => (
                 <tr key={p.date}>
                   <th scope="row">
-                    {p.date.slice(0, 7)}
+                    {query.unit === 'month' ? p.date.slice(0, 7) : p.date}
                     {p.partial && ' · sementara'}
                   </th>
                   {keys.map((k) => (
@@ -227,6 +230,7 @@ export function Reports(props: Props) {
           — Tidak ada data atau konversi belum tersedia. Periode mengikuti batas tanggal yang dipilih.
         </p>
       </section>
+      <div className="entryCards">
       <Entries {...props} kind="expense" />
       <Entries {...props} kind="adjustment" />
       <Entries {...props} kind="rate" />
@@ -254,6 +258,7 @@ export function Reports(props: Props) {
           </div>
         ))}
       </section>
+      </div>
     </div>
   )
 }

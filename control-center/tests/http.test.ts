@@ -11,7 +11,8 @@ async function fixture(cleanup: (fn: () => void) => void) {
   const store = openStore(':memory:')
   const listeners = new Set<() => void>()
   const monitor: Monitor = {
-    snapshot: () => ({ ...store.inventory(), health: {}, processes: {}, alerts: [], history: [] }),
+    snapshot: () => ({ ...store.inventory(), health: {}, processes: {}, alerts: [], history: [], balances: {},
+      balanceSettings: store.balanceSettings() }),
     subscribe(fn) {
       listeners.add(fn)
       return () => listeners.delete(fn)

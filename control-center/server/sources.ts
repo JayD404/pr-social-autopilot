@@ -117,6 +117,39 @@ except OSError:
     pass
 `
 
+const balances = String.raw`
+result['balances'] = {}
+try:
+    import glob
+    base = os.path.expanduser('~/pr-social-autopilot')
+    for path in sorted(glob.glob(base + '/balance-*.json'))[:100]:
+        try:
+            info = os.stat(path)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+                continue
+            with open(path, 'r', encoding='utf-8') as fh:
+                row = json.load(fh)
+            if not isinstance(row, dict):
+                continue
+            username = row.get('username')
+            amount = row.get('balance')
+            status = row.get('status')
+            checked = row.get('checkedAt')
+            if not isinstance(username, str) or not (1 <= len(username) <= 100):
+                continue
+            if not isinstance(amount, str) or len(amount) > 40:
+                continue
+            if status not in ('active', 'suspicious', 'restricted', 'unknown'):
+                status = 'unknown'
+            if not isinstance(checked, (int, float)) or isinstance(checked, bool) or checked < 0 or checked > 10**15:
+                continue
+            result['balances'][username] = dict(username=username, balance=amount, status=status, checkedAt=int(checked))
+        except (OSError, ValueError, TypeError):
+            continue
+except OSError:
+    pass
+`
+
 const percent = z.number().min(0).max(100)
 const sourceSchema = z.object({
   running: z.boolean().nullable(), data: z.base64().max(87384).optional(),
@@ -130,6 +163,12 @@ const response = z.object({
   }).refine(m => m.used <= m.total && m.swapUsed <= m.swapTotal).optional(),
   cpuTotal: z.int().positive(), cpuIdle: z.int().nonnegative(), ram: percent, disk: percent,
   uptime: z.number().nonnegative(), sources: z.record(z.string(), sourceSchema),
+  balances: z.record(z.string(), z.object({
+    username: z.string().trim().min(1).max(100),
+    balance: z.string().regex(/^\d{1,12}(?:\.\d{1,8})?$/),
+    status: z.enum(['active', 'suspicious', 'restricted', 'unknown']),
+    checkedAt: z.number().int().nonnegative(),
+  })).optional(),
 })
 
 function parseJournal(bytes: Buffer, previous: string | undefined, source: Reading['sources'][string]) {
@@ -161,7 +200,7 @@ export async function readHost(target: Target, previous: CursorMap, signal: Abor
     const value = previous[key]
     if (typeof value === 'string' && (aws ? journalCursor : fileCursor).test(value)) cursors[key] = value
   }
-  const script = `${metrics}\nprevious = ${JSON.stringify(cursors)}\n${aws ? journal : files}\nprint(json.dumps(result))\n`
+  const script = `${metrics}\nprevious = ${JSON.stringify(cursors)}\n${aws ? journal : files}\n${balances}\nprint(json.dumps(result))\n`
   const output = await collect(target, script, signal)
   let raw: z.infer<typeof response>
   try { raw = response.parse(JSON.parse(output)) }
@@ -205,5 +244,5 @@ export async function readHost(target: Target, previous: CursorMap, signal: Abor
     }
     cursors[key] = `${inode}:${next}` + (input.marker ? `:${generation}:${input.marker}` : '')
   }
-  return { ...raw, sources, cursors }
+  return { ...raw, sources, cursors, balances: raw.balances ?? {} }
 }

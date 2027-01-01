@@ -32,6 +32,7 @@ Buka <http://127.0.0.1:3000>. Di sesi berikutnya cukup `npm start`. Tekan Ctrl+C
    ```
 
 2. Periksa fingerprint host dengan informasi tepercaya dari penyedia sebelum menyetujui koneksi pertama. SSH ke Instabox dapat membangunkan VM dan memakai kuota. Hindari opsi `StrictHostKeyChecking=no`. Gunakan hanya profil tepercaya tanpa perintah lokal, tunnel, atau forwarding. Jangan tempel isi kunci, token, cookie atau password ke dashboard.
+   Untuk memisahkan akses dari konfigurasi SSH pribadi, simpan blok `Host` di `%USERPROFILE%\.prsocial-control\ssh_config`. Jika ada, panel memakai berkas ini dengan `ssh -F` sebagai pengganti konfigurasi biasa. Batasi akses ke pengguna lokal dan jangan bagikan berkas ini.
 3. Sebelum `npm start`, jalankan `$env:CONTROL_CENTER_ALIASES = 'lightsail:monitor-aws,instabox:monitor-box'` dalam PowerShell yang sama. Alternatif permanen: simpan teks `lightsail:monitor-aws,instabox:monitor-box` di `%USERPROFILE%\.prsocial-control\aliases.txt` (UTF-8), lalu mulai ulang panel. Masukkan **nama alias saja** di formulir, misalnya `monitor-aws`. Jenis kolektor harus sesuai daftar lokal.
 4. Di **Server**, edit satu mesin, masukkan alias yang sesuai, centang pemantauan berkala, uji koneksi dan terapkan. Pastikan label sesuai mesin. Jangan menghubungkan dua entri ke VM yang sama. Jeda bila tidak ingin mengumpulkan data lagi. Setelah restart aplikasi atau bila Instabox putus, gunakan **Mulai pemantauan** untuk melanjutkan.
 

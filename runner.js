@@ -59,6 +59,8 @@ const STATE_FILE = argVal('--state', '') || process.env.STATE_FILE || '';
 const CHROMIUM_EXEC = argVal('--chromium', '') || process.env.CHROMIUM_PATH || '';
 const TERMUX_CHROMIUM = '/data/data/com.termux/files/usr/bin/chromium';
 const EXECUTABLE_PATH = CHROMIUM_EXEC || (fs.existsSync(TERMUX_CHROMIUM) ? TERMUX_CHROMIUM : '');
+const BALANCE_INTERVAL_MS = Math.max(60000, Number(argVal('--balance-interval', process.env.BALANCE_INTERVAL_MS || '1800000')) || 1800000);
+const BALANCE_DISABLED = hasFlag('--no-balance');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ts = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -157,6 +159,55 @@ async function main() {
   if (STATE_FILE || !/^https?:/i.test(ig.url()) || !/instagram\.com/i.test(ig.url())) {
     await ig.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
     await sleep(1000);
+  }
+
+  function writeBalance(data) {
+    if (!data || data.ok !== true || !data.user || typeof data.user !== 'object') throw new Error('respons tanpa user');
+    const username = typeof data.user.username === 'string' ? data.user.username.trim() : '';
+    if (!username || username.length > 100) throw new Error('username tidak valid');
+    const raw = data.user.balance;
+    if (typeof raw !== 'number' && typeof raw !== 'string') throw new Error('saldo tidak valid');
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n >= 1e12) throw new Error('saldo tidak valid');
+    let amount = n.toFixed(8).replace(/0+$/, '');
+    if (amount.endsWith('.')) amount = amount.slice(0, -1);
+    if (!/^\d{1,12}(?:\.\d{1,8})?$/.test(amount)) throw new Error('saldo tidak valid');
+    const rawStatus = typeof data.user.status === 'string' ? data.user.status.toLowerCase() : '';
+    const status = ['active', 'suspicious', 'restricted'].includes(rawStatus) ? rawStatus : 'unknown';
+    const row = { username, balance: amount, status, checkedAt: Date.now() };
+    const safe = username.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 60) || 'account';
+    const target = path.join(ROOT, `balance-${safe}.json`);
+    const temp = target + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify(row) + '\n', { mode: 0o600 });
+    fs.renameSync(temp, target);
+    return row;
+  }
+
+  async function collectBalance() {
+    try {
+      if (!pr || pr.isClosed()) throw new Error('tab PR.SOCIAL tertutup');
+      if (!/^https:\/\/pr\.social\//i.test(pr.url())) {
+        await pr.goto('https://pr.social/tasks', { waitUntil: 'domcontentloaded', timeout: 45000 });
+      }
+      const data = await pr.evaluate(async () => {
+        const res = await fetch('/api/cabinet/frame', {
+          credentials: 'include', headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      });
+      const row = writeBalance(data);
+      logLine(`balance: ${row.username} $${row.balance} (${row.status})`);
+    } catch (e) {
+      logLine(`balance gagal: ${String((e && e.message) || e).slice(0, 200)}`);
+    }
+  }
+
+  if (!BALANCE_DISABLED) {
+    void collectBalance();
+    const balanceTimer = setInterval(() => { void collectBalance(); }, BALANCE_INTERVAL_MS);
+    balanceTimer.unref?.();
+    process.on('exit', () => clearInterval(balanceTimer));
   }
 
   const taskFn = loadTaskFn();

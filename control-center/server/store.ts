@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateFinance } from './finance/schema.ts'
+import { balanceSettingsSchema, type BalanceSettings } from '../shared/balances.ts'
 import {
   accountSchema, backupSchema, idSchema, preferencesSchema, serverSchema,
   type Account, type BackupV1, type Conflict, type Inventory, type Preferences, type Server,
@@ -35,6 +36,15 @@ export class Store {
       this.transaction(() => {
         this.migrate()
         migrateFinance(this.db)
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS balance_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1), \"limit\" TEXT NOT NULL, overrides TEXT NOT NULL,
+            minutes INTEGER NOT NULL, enabled INTEGER NOT NULL
+          ) STRICT;
+          CREATE TABLE IF NOT EXISTS balance_state (
+            accountId TEXT PRIMARY KEY, above INTEGER NOT NULL
+          ) STRICT;
+        `)
       })
     } catch (error) {
       this.close()
@@ -160,6 +170,40 @@ export class Store {
     this.change('removeServer', idSchema.parse(id), () => {
       this.db.prepare('DELETE FROM servers WHERE id=?').run(id)
     })
+  }
+
+  balanceSettings(): BalanceSettings {
+    const row = this.db.prepare('SELECT * FROM balance_settings WHERE id=1').get()
+    if (!row) return balanceSettingsSchema.parse({ limit: '', overrides: {}, minutes: 30, enabled: false })
+    try {
+      return balanceSettingsSchema.parse({
+        limit: String(row.limit), overrides: JSON.parse(String(row.overrides)),
+        minutes: Number(row.minutes), enabled: Boolean(row.enabled),
+      })
+    } catch {
+      return balanceSettingsSchema.parse({ limit: '', overrides: {}, minutes: 30, enabled: false })
+    }
+  }
+
+  saveBalanceSettings(input: BalanceSettings) {
+    const value = balanceSettingsSchema.parse(input)
+    this.transaction(() => {
+      this.db.prepare(`INSERT INTO balance_settings VALUES (1,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET "limit"=excluded."limit", overrides=excluded.overrides,
+        minutes=excluded.minutes, enabled=excluded.enabled`)
+        .run(value.limit, JSON.stringify(value.overrides), value.minutes, Number(value.enabled))
+      this.db.exec('DELETE FROM balance_state')
+    })
+  }
+
+  balanceAbove(): Record<string, boolean> {
+    return Object.fromEntries(this.db.prepare('SELECT accountId, above FROM balance_state').all()
+      .map(row => [String(row.accountId), Boolean(row.above)]))
+  }
+
+  setBalanceAbove(accountId: string, above: boolean) {
+    this.db.prepare('INSERT INTO balance_state VALUES (?,?) ON CONFLICT(accountId) DO UPDATE SET above=excluded.above')
+      .run(accountId, Number(above))
   }
 
   backup(): BackupV1 {

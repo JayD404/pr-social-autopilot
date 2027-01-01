@@ -6,6 +6,8 @@ import { createIntent, retryDelay, type RecoveryPolicy } from './recovery.ts'
 import { evaluateResources } from './resource-alerts.ts'
 import { createSettings, requireWake } from './settings.ts'
 import type { readHost } from './sources.ts'
+import { assess, dollars, transition, type Reading as BalanceReading } from '../shared/balances.ts'
+import type { RawBalance } from '../shared/balances.ts'
 import type { Store } from './store.ts'
 
 type Activity = ProcessInfo & {
@@ -19,9 +21,10 @@ type State = {
   retryAt?: number
   counters?: { total: number; idle: number; uptime: number }
   processes: Map<string, Activity>
+  balances: Record<string, BalanceReading>
   checkedAt?: number
 }
-const blank = (): State => ({ connected: null, processes: new Map() })
+const blank = (): State => ({ connected: null, processes: new Map(), balances: {} })
 const sameTarget = (a: Server, b?: Server) => a.kind === b?.kind && a.alias.toLowerCase() === b.alias.toLowerCase()
 
 export function createMonitor(store: Store, read: typeof readHost, policy: RecoveryPolicy = { enabled: false }): Monitor {
@@ -143,6 +146,37 @@ export function createMonitor(store: Store, read: typeof readHost, policy: Recov
         if (!info.idle) history.alert(id, 'Belum ada aktivitas baru', key)
         info.idle = true
         info.reason = 'Belum ada aktivitas baru'
+      }
+    }
+    state.balances ??= {}
+    const balanceSettings = store.balanceSettings()
+    const aboveMap = store.balanceAbove()
+    const incoming = Object.entries(reading.balances ?? {})
+    if (incoming.length) {
+      const byName = new Map(incoming.map(([name, raw]) => [name.toLowerCase(), raw]))
+      const status = (value: RawBalance['status']): BalanceReading['status'] => value === 'active' ? 'Aktif'
+        : value === 'suspicious' ? 'Suspicious' : value === 'restricted' ? 'Restricted' : 'Tidak diketahui'
+      for (const account of accounts.filter(a => a.serverId === id)) {
+        const raw = byName.get(account.id.toLowerCase()) ?? byName.get(account.alias.toLowerCase())
+        if (!raw) continue
+        if (!/^\d{1,12}(?:\.\d{1,8})?$/.test(raw.balance)) continue
+        const previousBalance = state.balances[account.id]
+        if (previousBalance && previousBalance.at > raw.checkedAt) continue
+        const next: BalanceReading = {
+          amount: raw.balance, at: raw.checkedAt, checkedAt: raw.checkedAt, failed: false, status: status(raw.status),
+        }
+        state.balances[account.id] = next
+        const threshold = balanceSettings.overrides[account.id] || balanceSettings.limit
+        const row = assess(next, threshold, balanceSettings.minutes, at)
+        const before = aboveMap[account.id] === true
+        const change = transition(before, row)
+        if (balanceSettings.enabled && change.notify) {
+          history.alert(id, `Saldo ${account.alias} ${dollars(row.value)} mencapai batas ${dollars(row.limit)}`, account.id)
+        }
+        if (change.above !== before) {
+          aboveMap[account.id] = change.above
+          store.setBalanceAbove(account.id, change.above)
+        }
       }
     }
     history.saveProgress(id, state.processes)
@@ -277,7 +311,10 @@ export function createMonitor(store: Store, read: typeof readHost, policy: Recov
           events: info?.events ?? [], reason: live ? info?.reason : undefined,
         }
       }
-      return { ...inventory, history: samples, health, processes, alerts: history.alerts(), schedulerAt }
+      const balances: Record<string, BalanceReading> = Object.create(null)
+      for (const server of inventory.servers) Object.assign(balances, states.get(server.id)?.balances ?? {})
+      return { ...inventory, history: samples, health, processes, alerts: history.alerts(), balances,
+        balanceSettings: store.balanceSettings(), schedulerAt }
     },
     subscribe(fn) {
       listeners.add(fn)

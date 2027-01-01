@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { ChartNoAxesColumn, UsersRound } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Query, Row } from '../../shared/finance.ts'
 import type { Report } from '../../shared/report.ts'
@@ -5,6 +7,7 @@ import type { Account } from '../../shared/schema.ts'
 import { AccountStats, amount, Provenance } from './AccountStats.tsx'
 import { useReport } from './client.ts'
 import './earnings.css'
+import Skeleton from '../Skeleton.tsx'
 
 const periods = { day: 'harian', week: 'mingguan (mulai Senin)', month: 'bulanan' }
 const compact = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumSignificantDigits: 3 })
@@ -18,17 +21,21 @@ function Trend({ report, query }: { report: Report; query: Query }) {
     y: row.earnings === null ? null : Number(row.earnings),
   }))
   const partial = coverage.observed < coverage.expected || cards.earnings.partial
+  const recorded = points.filter(p => p.y !== null)
+  const [full, setFull] = useState(false)
+  const sparse = recorded.length > 0 && recorded.length <= 6
+  const peak = Math.max(0, ...recorded.map(p => Math.abs(p.y!)))
   return (
-    <section className="earn-panel">
+    <section className="earn-panel earn-trend">
       <div className="earn-head">
         <div>
-          <h2>Penghasilan {periods[unit]}</h2>
+          <h2><ChartNoAxesColumn size={18} aria-hidden /> Penghasilan {periods[unit]}</h2>
           <p>
             {query.from} – {query.to} · {currency}
           </p>
         </div>
         <div className="earn-total">
-          <b>{amount(cards.earnings.value, currency)}</b>
+          <b key={cards.earnings.value}>{amount(cards.earnings.value, currency)}</b>
           <Provenance metric={cards.earnings} />
         </div>
       </div>
@@ -41,8 +48,25 @@ function Trend({ report, query }: { report: Report; query: Query }) {
         {coverage.missingRate && <span>Kurs belum lengkap</span>}
       </div>
       <figure>
-        {points.some((p) => p.y !== null) ? (
-          <ResponsiveContainer width="100%" height={235}>
+        {sparse && <div className="earn-mode">
+          <span>{recorded.length} dari {points.length} periode bernilai</span>
+          <div className="range" role="group" aria-label="Tampilan penghasilan">
+            <button aria-pressed={!full} onClick={() => setFull(false)}>Ringkas</button>
+            <button aria-pressed={full} onClick={() => setFull(true)}>Periode penuh</button>
+          </div>
+        </div>}
+        {sparse && !full ? (
+          <ol className="earn-bars" aria-label="Periode dengan nilai tercatat">
+            {recorded.map(p => <li key={p.date}>
+              <time dateTime={p.date}>{p.date}</time>
+              <div className="earn-track" aria-hidden="true">
+                <i style={{ width: `${peak ? Math.abs(p.y!) / peak * 100 : 0}%` }} />
+              </div>
+              <b>{amount(p.earnings, currency)}{p.partial && <small>Parsial</small>}</b>
+            </li>)}
+          </ol>
+        ) : recorded.length ? (
+          <ResponsiveContainer width="100%" height={185}>
             <LineChart data={points} margin={{ top: 14, right: 14, bottom: 4, left: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
               <XAxis
@@ -91,7 +115,7 @@ function Trend({ report, query }: { report: Report; query: Query }) {
             Belum ada nilai untuk ditampilkan. Periksa rentang tanggal dan kurs.
           </p>
         )}
-        <figcaption>Celah grafik dan tanda — berarti nilai belum tersedia, bukan nol.</figcaption>
+        <figcaption>{sparse && !full ? 'Hanya periode tercatat. Tanda —' : 'Celah grafik dan tanda —'} berarti nilai belum tersedia, bukan nol.</figcaption>
       </figure>
       <details>
         <summary>Tabel penghasilan</summary>
@@ -131,24 +155,27 @@ export function Earnings({
 }) {
   const { data, error } = useReport(query)
   if (error) return <p role="alert">{error}</p>
-  if (!data) return <p aria-busy="true">Memuat penghasilan…</p>
+  if (!data) return <Skeleton label="Memuat penghasilan…" count={2} />
   const selected = data.accounts.find((a) => a.id === query.accountId)
   const names = new Map(accounts.map((a) => [a.id, a.alias]))
+  const maxAccount = Math.max(0, ...data.accounts.map(a => Math.abs(Number(a.earnings.value))))
   return (
     <div className="earnings">
-      <Trend report={data} query={query} />
+      <div className="earn-split">
+      <Trend key={JSON.stringify(query)} report={data} query={query} />
       {selected ? (
         <AccountStats account={selected} currency={query.currency} edit={edit} />
       ) : (
-        <section className="earn-panel">
-          <h2>Perbandingan akun</h2>
+        <section className="earn-panel earn-compare">
+          <h2><UsersRound size={18} aria-hidden />Perbandingan akun</h2>
           <p>
             {accounts.length
               ? 'Pilih akun di filter untuk melihat tugas, profil, dan jaringan.'
               : 'Tambahkan akun di inventaris terlebih dahulu.'}
           </p>
-          {data.accounts.map((account) => (
+          {data.accounts.map((account, index) => (
             <div key={account.id} className="earn-account">
+              <span aria-hidden className={`avatar tone${index % 3}`}>{(names.get(account.id) ?? account.alias).slice(0,2).toUpperCase()}</span>
               <div>
                 <b>{names.get(account.id) ?? account.alias}</b>
                 <small>
@@ -156,14 +183,18 @@ export function Earnings({
                   {account.archived && ' · Diarsipkan'}
                 </small>
               </div>
-              <div>
+              <div className="earn-amount">
                 <b>{amount(account.earnings.value, query.currency)}</b>
                 <Provenance metric={account.earnings} />
               </div>
+              {account.earnings.value !== null && <div className="earn-track" aria-hidden="true">
+                <i style={{width: `${maxAccount ? Math.abs(Number(account.earnings.value))/maxAccount*100 : 0}%`}} />
+              </div>}
             </div>
           ))}
         </section>
       )}
+      </div>
     </div>
   )
 }
