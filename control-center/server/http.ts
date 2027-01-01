@@ -1,4 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { pagePaths } from '../shared/pages.ts'
+import { operationsReport } from './observations.ts'
+import { notificationRouter } from './notifications.ts'
 import { fileURLToPath } from 'node:url'
 import express, { type ErrorRequestHandler, type Express, type Response } from 'express'
 import { z } from 'zod'
@@ -65,6 +68,10 @@ export function createApp(
     next()
   })
   app.use('/api', express.json({ limit: '1mb' }))
+  app.get('/api/operations', (_req, res) => res.json(operationsReport(store.db, monitor.snapshot(),
+    port === 3000 ? process.env.CONTROL_CENTER_HEALTH_FILE : undefined)))
+  app.use('/api/notifications', notificationRouter(store, monitor,
+    port === 3000 && process.env.PANEL_NOTIFICATIONS === '1'))
   app.use('/api/finance', financeRouter(store, ledger, notifyFinance))
   app.use('/api/finance', backupRouter(store, monitor, notifyFinance))
   app.get('/api/snapshot', (_req, res) => res.json({ ...monitor.snapshot(), csrf }))
@@ -197,6 +204,9 @@ export function createApp(
     res.json({ ok: true })
   })
   app.use(express.static(dist, { redirect: false }))
+  app.get(Object.values(pagePaths).filter(path => path !== '/'), (_req, res) => {
+    res.sendFile('index.html', { root: dist })
+  })
   app.use((_req, res) => reject(res, 404, 'NOT_FOUND', 'Tidak ditemukan.'))
   const handleError: ErrorRequestHandler = (error, req, res, next) => {
     if (res.headersSent) return next(error)

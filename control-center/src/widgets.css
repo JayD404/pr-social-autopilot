@@ -1,0 +1,88 @@
+.widgetLayout {
+  container: widgets / inline-size;
+  min-inline-size: 0;
+  margin-block: 20px;
+}
+.widgetTools, .widgetEditor li, .widgetEditor label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.widgetLayout > .widgetTools { justify-content: flex-end; }
+.widgetEditor { margin-block-start: 12px; padding: 16px; }
+.widgetEditor small { margin-block: 12px; }
+.widgetEditor li {
+  border-block-start: 1px solid var(--line);
+  padding-block: 8px;
+}
+.widgetEditor li[data-drop='before'] { box-shadow: inset 0 2px var(--green); }
+.widgetEditor li[data-drop='after'] { box-shadow: inset 0 -2px var(--green); }
+.widgetEditor label {
+  flex: 1 1 10rem;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+  accent-color: var(--green);
+}
+.widgetEditor li .widgetTools { margin-inline-start: auto; }
+.widgetEditor li .btn, .widgetGrip {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  inline-size: 36px;
+  min-block-size: 36px;
+}
+.widgetEditor [aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+.widgetEditor select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px;
+}
+.widgetGrip {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  color: var(--muted);
+}
+.widgetGrip:active { cursor: grabbing; color: var(--green); }
+.widgetGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin-block-start: 20px;
+  align-items: start;
+}
+.widgetGrid > [data-widget] { min-inline-size: 0; }
+.widgetGrid > [data-widget='finance'] { container: widgetFinance / inline-size; }
+@container widgetFinance (max-width: 800px) {
+  .widgetGrid .summaryTiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widgetGrid .summaryTiles strong { font-size: 20px; }
+  .widgetGrid .finTop > div { min-inline-size: 0; overflow-wrap: anywhere; }
+}
+@container widgetFinance (max-width: 550px) {
+  .widgetGrid .summaryTiles { gap: 8px; }
+  .widgetGrid .summaryTiles a { padding: 12px; }
+  .widgetGrid .summaryTiles span { font-size: 12px; }
+  .widgetGrid .summaryTiles span svg:last-child { display: none; }
+}
+@container widgetFinance (max-width: 320px) {
+  .widgetGrid .summaryTiles { grid-template-columns: minmax(0, 1fr); }
+}
+@container widgets (min-width: 900px) {
+  .widgetGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widgetGrid > [data-width='full'] { grid-column: 1 / -1; }
+  .widgetGrid > [data-width='half']:not([data-widget='finance']) { overflow-x: auto; }
+  .widgetGrid > [data-width='half'] .fleet { grid-template-columns: minmax(0, 1fr); }
+}
+@container widgets (min-width: 1000px) {
+  .widgetGrid[data-paired=true] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .widgetGrid[data-paired=true] > [data-width='half'] { grid-column: span 3; }
+  .widgetGrid[data-paired=true] > [data-widget='chart'] { grid-column: span 4; align-self: stretch; }
+  .widgetGrid[data-paired=true] > [data-widget='accounts'] { grid-column: span 2; align-self: stretch; }
+  .widgetGrid[data-paired=true] :is(.scope, .roster) { min-block-size: 100%; }
+  .widgetGrid[data-paired=true] .roster :is(.groupTitle, .person) { padding-inline: 15px; }
+  .widgetGrid[data-paired=true] .roster .groupTitle { padding-block: 18px; }
+}

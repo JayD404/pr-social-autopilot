@@ -9,6 +9,9 @@ type Progress = { lastActivity: number | null; waitingUntil: number; lastRestart
 export function createHistory({ db }: Store) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS monitor_samples (server TEXT, at INTEGER, sample TEXT);
+    CREATE TABLE IF NOT EXISTS monitor_pressure (
+      server TEXT, metric TEXT, at INTEGER, count INTEGER, active INTEGER, PRIMARY KEY(server, metric)
+    );
     CREATE INDEX IF NOT EXISTS monitor_time ON monitor_samples(at);
     CREATE TABLE IF NOT EXISTS monitor_cursor (server TEXT PRIMARY KEY, cursors TEXT);
     CREATE TABLE IF NOT EXISTS monitor_progress (server TEXT PRIMARY KEY, progress TEXT);
@@ -78,7 +81,7 @@ export function createHistory({ db }: Store) {
       db.prepare('UPDATE monitor_alerts SET acknowledged=1 WHERE id=?').run(id)
     },
     clear(id: string) {
-      for (const table of ['monitor_samples', 'monitor_seen', 'monitor_cursor', 'monitor_progress', 'monitor_alerts']) {
+      for (const table of ['monitor_samples', 'monitor_seen', 'monitor_cursor', 'monitor_progress', 'monitor_alerts', 'monitor_pressure']) {
         db.prepare(`DELETE FROM ${table} WHERE server=?`).run(id)
       }
     },

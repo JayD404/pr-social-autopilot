@@ -4,6 +4,7 @@ import type { Account, Server } from '../shared/schema.ts'
 import type { Snapshot } from '../shared/telemetry.ts'
 import { mutate } from './api.ts'
 import './forms.css'
+import { AccountBalance } from './Balances.tsx'
 
 type Close = { close: () => void }
 
@@ -206,15 +207,16 @@ export default function Inventory({ data, mode }: { data: Snapshot; mode: 'accou
         : <p className="cc-hint">Pemantauan melalui SSH hanya membaca data VM.</p>}
       <button className="btn primary" disabled={accounts && !data.servers.length} onClick={() => add(true)}><Plus size={16} />Tambah {accounts ? 'akun' : 'server'}</button>
     </div>
-    <div className="panel cc-list">
+    <div className={`inventoryCards ${accounts ? 'accountCards' : 'serverCards'}`}>
       {!accounts ? <ServerRows data={data} /> : filtered.length ? filtered.map(a => <div className="cc-item cc-account" key={a.id}>
-        <div><strong>{a.alias}</strong><p className="cc-hint">{a.username && `@${a.username}`}</p></div>
+        <div className="cc-identity"><span aria-hidden className={`avatar tone${data.accounts.indexOf(a)%3}`}>{a.alias.slice(0,2).toUpperCase()}</span><div><strong>{a.alias}</strong><p className="cc-hint">{a.username && `@${a.username}`}</p></div></div>
         <div>{labels.get(a.serverId) || '—'}<p className="cc-hint">Profil: {a.profile || '—'}</p></div>
         <div>{a.email || 'Tanpa email'}<p className="cc-hint">Dibuat: {a.createdDate || '—'}</p></div>
         <div className="cc-actions">
           <button className="btn" aria-label={`Edit akun ${a.alias}`} onClick={() => edit(a)}><Pencil size={15} />Edit</button>
           <button className="btn" aria-label={`Hapus akun ${a.alias}`} onClick={() => remove(a)}><Trash2 size={15} /></button>
         </div>
+        <AccountBalance id={a.id}/>
         {a.notes && <p className="cc-hint cc-wide">{a.notes}</p>}
       </div>) : <p className="cc-empty">{!data.servers.length ? 'Tambahkan server terlebih dahulu.' : query ? 'Tidak ada akun yang cocok.' : 'Belum ada akun.'}</p>}
     </div>

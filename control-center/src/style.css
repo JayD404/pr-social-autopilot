@@ -1,19 +1,34 @@
 @import 'tailwindcss';
 :root {
-  --bg: #0e1013;
-  --panel: #15181d;
-  --line: #2b3037;
-  --text: #f0f4f7;
-  --muted: #a0abb8;
-  --green: #62dfb3;
+  --bg: #080e11;
+  --panel: #10191e;
+  --line: #ffffff1a;
+  --text: #f3f9f9;
+  --muted: #a4b7bd;
+  --green: #56f0c2;
+  --blue: #69baff;
   font:
-    14px/1.5 'Segoe UI',
+    14px/1.5 'DM Sans Variable', 'Segoe UI',
     system-ui,
     sans-serif;
   color: var(--text);
   background: var(--bg);
   font-variant-numeric: tabular-nums;
   color-scheme: dark;
+}
+:is(.operations, .machine, .notificationPage, .inventoryCards) {
+  --bg: #080f11;
+  --panel: #10191e;
+  --elevated: #172329;
+  --line: #293a40;
+  --green: #52edc5;
+  --lavender: #a78bfa;
+  --blue: #60a5fa;
+  --warning: #fbbf6a;
+  --danger: #fb7185;
+  --text: #f1f5f5;
+  --muted: #a6b8be;
+  color: var(--text);
 }
 body {
   margin: 0;
@@ -74,7 +89,7 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  font-size: 28px;
+  font-size: clamp(1.75rem, 1.2rem + 1vw, 2.25rem);
   letter-spacing: -0.9px;
   line-height: 1.25;
 }
@@ -120,26 +135,6 @@ h3 {
   border-radius: 12px;
   min-width: 0;
 }
-.shell {
-  display: grid;
-  grid-template-columns: 222px minmax(0, 1fr);
-  min-height: 100dvh;
-}
-.rail {
-  position: sticky;
-  top: 0;
-  height: 100dvh;
-  background: #121418;
-  border-right: 1px solid var(--line);
-  padding: 0 15px;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-}
-.brand,
-.crumb,
-.railFoot,
-.rail nav a,
 .linkState,
 .groupTitle,
 .groupTitle a,
@@ -157,78 +152,6 @@ h3 {
   align-items: center;
   gap: 10px;
 }
-.brand {
-  height: 76px;
-  padding: 0 10px;
-  letter-spacing: -0.6px;
-  font-size: 18px;
-  font-weight: 750;
-  flex-shrink: 0;
-}
-.mobile {
-  display: none;
-}
-.rail nav {
-  margin-top: 18px;
-}
-.rail nav a {
-  font-weight: 500;
-  gap: 13px;
-  padding: 10px 13px;
-  margin: 4px 0;
-  color: #acb5c1;
-  border-radius: 7px;
-}
-.rail nav a:nth-child(7),
-.rail nav a:last-child {
-  margin-top: 26px;
-  position: relative;
-}
-.rail nav a:nth-child(7):before,
-.rail nav a:last-child:before {
-  content: '';
-  position: absolute;
-  top: -13px;
-  left: 10px;
-  right: 10px;
-  border-top: 1px solid var(--line);
-}
-.rail nav a:hover {
-  background: #1c2025;
-  color: white;
-}
-.rail nav [aria-current] {
-  font-weight: 700;
-  box-shadow: inset 3px 0 var(--green);
-  color: var(--green);
-  background: #19312b;
-}
-.rail nav b {
-  margin-left: auto;
-  color: #ffd28a;
-}
-.railFoot {
-  margin-top: auto;
-  padding: 20px 11px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-}
-.railFoot svg {
-  color: var(--muted);
-}
-.stage {
-  min-width: 0;
-}
-.crumb {
-  border-bottom: 1px solid var(--line);
-  height: 62px;
-  padding: 0 3.8%;
-  font-size: 13px;
-}
-.crumb > span:first-child,
-.crumb > svg {
-  color: var(--muted);
-}
 .linkState {
   margin-left: auto;
   gap: 6px;
@@ -240,25 +163,10 @@ h3 {
 .offline {
   color: #f9a495 !important;
 }
-.crumb a {
-  position: relative;
-  margin-left: 10px;
-  border-left: 1px solid var(--line);
-  padding: 3px 0 3px 20px;
-}
-.crumb i {
-  position: absolute;
-  top: 0;
-  right: 0;
-  background: var(--green);
-  border-radius: 50%;
-  width: 6px;
-  height: 6px;
-}
 main {
   width: 92.4%;
   max-width: 1220px;
-  margin: 32px auto 64px;
+  margin: 24px auto 64px;
   overflow-wrap: anywhere;
 }
 .pageHead,
@@ -317,19 +225,6 @@ main {
 }
 .wake form {
   justify-content: flex-end;
-}
-.record {
-  display: grid;
-  align-items: center;
-  gap: 15px;
-  grid-template-columns: 1.1fr 1fr 1fr 1.1fr 24px;
-  padding: 14px 22px;
-}
-.guide {
-  font-size: 12px;
-  color: var(--muted);
-  padding-block: 11px;
-  font-weight: 500;
 }
 .person {
   border-top: 1px solid var(--line);
@@ -432,16 +327,6 @@ main {
   font-weight: 550;
   margin: 4px 0 8px;
 }
-.meter {
-  height: 5px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: repeating-linear-gradient(90deg, #343c44 0 6px, transparent 6px 8px);
-}
-.meter div {
-  height: 100%;
-  background: var(--green);
-}
 .machine footer {
   border-top: 1px solid var(--line);
   margin: 0 20px;
@@ -477,13 +362,6 @@ main {
   display: inline;
 }
 @media (max-width: 1020px) {
-  .shell {
-    grid-template-columns: 190px minmax(0, 1fr);
-  }
-  .record {
-    padding-inline: 14px;
-    gap: 8px;
-  }
   .meters {
     gap: 12px;
   }
@@ -498,36 +376,6 @@ main {
   }
 }
 @media (max-width: 860px) {
-  .shell {
-    display: block;
-  }
-  .mobile {
-    display: block;
-    margin-left: auto;
-    padding: 6px;
-  }
-  .rail {
-    z-index: 10;
-    height: auto;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    max-height: 100dvh;
-  }
-  .brand {
-    height: 56px;
-    padding: 0;
-  }
-  .rail nav,
-  .railFoot {
-    display: none;
-  }
-  .rail.expanded nav {
-    display: block;
-    margin: 0 0 16px;
-  }
-  .crumb {
-    height: 46px;
-  }
   main {
     margin-top: 22px;
   }
@@ -541,31 +389,6 @@ main {
   }
   .rack {
     width: 80px;
-  }
-  .guide,
-  .person > svg,
-  .crumb > span:first-child,
-  .crumb > svg {
-    display: none;
-  }
-  .person {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px;
-  }
-  .location {
-    grid-row: 2;
-    padding-left: 45px;
-    color: var(--muted);
-    font-size: 12px;
-  }
-  .chip,
-  .last {
-    justify-self: end;
-  }
-  .last {
-    font-size: 11px;
-    max-width: 124px;
-    text-align: right;
   }
   .pageHead h1 {
     font-size: 23px;

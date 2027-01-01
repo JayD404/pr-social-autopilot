@@ -32,6 +32,9 @@ disk = subprocess.check_output(['df','-P','/']).splitlines()[-1].split()[4]
 result = dict(cpuTotal=sum(cpu), cpuIdle=sum(cpu[3:5]),
               ram=100*(1-mem['MemAvailable']/mem['MemTotal']), disk=int(disk[:-1]),
               uptime=float(open('/proc/uptime').read().split()[0]), sources={})
+if 'SwapTotal' in mem and 'SwapFree' in mem:
+    result['memory'] = dict(total=mem['MemTotal']*1024, used=(mem['MemTotal']-mem['MemAvailable'])*1024,
+                            swapTotal=mem['SwapTotal']*1024, swapUsed=(mem['SwapTotal']-mem['SwapFree'])*1024)
 `
 
 const files = String.raw`
@@ -121,6 +124,10 @@ const sourceSchema = z.object({
   marker: z.string().regex(/^[a-f0-9]{32}$/).optional(), reset: z.boolean().optional(), gap: z.boolean().optional(),
 })
 const response = z.object({
+  memory: z.object({
+    total: z.int().positive(), used: z.int().nonnegative(),
+    swapTotal: z.int().nonnegative(), swapUsed: z.int().nonnegative(),
+  }).refine(m => m.used <= m.total && m.swapUsed <= m.swapTotal).optional(),
   cpuTotal: z.int().positive(), cpuIdle: z.int().nonnegative(), ram: percent, disk: percent,
   uptime: z.number().nonnegative(), sources: z.record(z.string(), sourceSchema),
 })

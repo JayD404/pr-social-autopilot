@@ -117,7 +117,8 @@ it('respects a long timer and persists acknowledgements for actionable alerts', 
   await monitor.poll('instabox', true)
   await vi.advanceTimersByTimeAsync(16 * 60_000)
   const alerts = monitor.snapshot().alerts
-  expect(alerts).toHaveLength(3)
+  expect(alerts.filter(a => !a.message.includes('pulih'))).toHaveLength(3)
+  expect(alerts.filter(a => a.message.includes('RAM pulih'))).toHaveLength(1)
   monitor.ack(alerts[0].id)
   await vi.advanceTimersByTimeAsync(5 * 60_000)
   expect(monitor.snapshot().alerts.some(a => a.message === 'Belum ada aktivitas baru')).toBe(true)

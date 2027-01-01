@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CircleAlert, Info, Pause, Play, Search, TriangleAlert } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Server } from '../shared/schema.ts'
-import type { Sample, Snapshot } from '../shared/telemetry.ts'
+import type { LogEvent, Sample, Snapshot } from '../shared/telemetry.ts'
 import './activity.css'
 
 const periods = { '1 jam': 1, '24 jam': 24, '7 hari': 168 }
@@ -12,6 +12,18 @@ const icons = { info: Info, warn: TriangleAlert, error: CircleAlert }
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
 type Metric = keyof typeof metrics
 type Props = { data: Snapshot; mode: 'activity' | 'logs'; accountId?: string; serverId?: string }
+
+function demoEvents(at: number, index: number): LogEvent[] {
+  const examples = [
+    ['info', 'Aktivitas runner'], ['info', 'Menunggu 12 detik'],
+    ['warn', 'Respons lambat, mencoba kembali'], ['info', 'Tugas masuk review'],
+    ['error', 'Koneksi terputus'], ['info', 'Koneksi tersambung kembali'],
+  ] as const
+  return Array.from({ length: 18 }, (_, i) => {
+    const [level, message] = examples[(i + index) % examples.length]
+    return { id: `demo-${i}`, at: at - (17 - i) * 90000 - index * 15000, level, message, type: 'other' }
+  })
+}
 
 function series(history: Sample[], server: Server, account: string, metric: Metric, start: number, end: number) {
   const samples = history.filter(s => s.serverId === server.id && s.at >= start && s.at <= end)
@@ -54,11 +66,11 @@ function Trend({ server, history, account, metric, start, end, stamp, tick }: {
   return <figure className="activity-trend">
     <div className="activity-row">
       <h3>{server.label}</h3>
-      <a href={`#logs?server=${server.id}${account ? `&account=${account}` : ''}`} aria-label={`Lihat log ${server.label}`}>
+      <a href={`/logs?server=${encodeURIComponent(server.id)}${account ? `&account=${encodeURIComponent(account)}` : ''}`} aria-label={`Lihat log ${server.label}`}>
         Lihat log <ArrowUpRight size={14} aria-hidden="true" />
       </a>
     </div>
-    {count > 0 && <ResponsiveContainer width="100%" height={188} minWidth={0}>
+    {count > 0 && <ResponsiveContainer width="100%" height={count < 6 ? 110 : 166} minWidth={0}>
       <LineChart data={points} accessibilityLayer title={`${metrics[metric]} · ${server.label}`} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 4" />
         <XAxis dataKey="at" type="number" scale="time" domain={[start, end]} tickFormatter={tick.format}
@@ -102,16 +114,20 @@ export default function Activity({ data, mode, accountId = '', serverId = '' }: 
   const selected = accounts.filter(a => !account || a.id === account)
   const servers = data.servers.filter(s => (!server || s.id === server) && (!account || selected[0]?.serverId === s.id))
   const processes = paused?.processes ?? data.processes
+  const preview = mode === 'logs' && location.host === '127.0.0.1:3107'
+  const demo = preview && new URLSearchParams(location.search).get('demo') === '1'
+  const [demoAt] = useState(Date.now)
   const search = query.trim().toLowerCase()
   const rows = selected.flatMap(a => {
     const label = servers.find(s => s.id === a.serverId)?.label
-    return (processes[a.id]?.events ?? []).filter(e => e.at >= (paused?.at ?? end) - duration &&
+    const events = demo ? demoEvents(demoAt, data.accounts.indexOf(a)) : processes[a.id]?.events ?? []
+    return events.filter(e => e.at >= (paused?.at ?? end) - duration &&
       (!level || e.level === level) && `${a.alias} ${label} ${e.message}`.toLowerCase().includes(search))
       .map(event => ({ event, account: a, label }))
-  }).sort((a, b) => a.event.at - b.event.at)
-  const newest = rows.at(-1)?.event
+  }).sort((a, b) => b.event.at - a.event.at)
+  const newest = rows[0]?.event
   useEffect(() => {
-    if (!paused && feed.current) feed.current.scrollTop = feed.current.scrollHeight
+    if (!paused && feed.current) feed.current.scrollTop = 0
   }, [paused, newest?.at, newest?.id, rows.length, query, level, hours, server, account])
 
   return <div className="activity-view">
@@ -144,13 +160,15 @@ export default function Activity({ data, mode, accountId = '', serverId = '' }: 
         </div>
       </div>
       <p>{metric === 'reviews' ? 'Jumlah tugas per sampel, bukan bukti pembayaran.' : 'Persentase pemakaian seluruh server.'} Celah berarti data tidak tersedia.</p>
+      <div className="sampleCards">
       {servers.map(s => <Trend key={s.id} server={s} account={account} history={data.history} metric={metric}
         start={end - duration} end={end} stamp={stamp} tick={tick} />)}
+      </div>
       {!servers.length && <p className="activity-empty">Tidak ada server untuk pilihan ini.</p>}
     </section>}
     <section className="panel activity-panel">
       <div className="activity-row">
-        <h2>Log terbaru</h2>
+        <h2>Log terbaru{demo && ' · Data simulasi'}</h2>
         <button type="button" className="btn" onClick={() => setPaused(paused ? null : { processes, at: Date.now() })}>
           {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
           {paused ? 'Lanjutkan gulir' : 'Jeda gulir'}
@@ -167,10 +185,9 @@ export default function Activity({ data, mode, accountId = '', serverId = '' }: 
           {Object.entries(levels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
         </select></label>
       </search>
-      <p>{rows.length} baris · {timeZone} · {paused ? `Dijeda pada ${stamp.format(paused.at)}` : 'Maksimal 200 baris terakhir per sumber'}</p>
-      {selected.length > 1 && <div className="activity-sources">Log per akun:
-        {selected.map(a => <a key={a.id} href={`#logs?server=${a.serverId}&account=${a.id}`}>{a.alias}</a>)}
-      </div>}
+      <p>{rows.length} baris · {timeZone} · {paused ? `Dijeda pada ${stamp.format(paused.at)}` : 'Maksimal 200 baris terakhir per sumber'}
+        {preview && <a className="log-demo" href={demo ? '/logs' : '/logs?demo=1'}>{demo ? 'Keluar dari simulasi' : 'Lihat contoh log'}</a>}
+      </p>
       {rows.length ? <ol className="activity-feed" tabIndex={0} ref={feed} aria-label="Log menurut waktu">
         {rows.map(({ event, account: a, label }) => {
           const Icon = icons[event.level]

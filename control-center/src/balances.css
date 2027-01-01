@@ -1,0 +1,144 @@
+.balPage, .balPanel, .balDrawer, .balInline {
+  --gold:#e9c98a;
+  --line:#293a40;
+  --muted:#a6b8be;
+  --green:#52edc5;
+  min-inline-size:0;
+  overflow-wrap:anywhere;
+}
+.balPage { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; container:finance / inline-size; }
+.balHead, .balDemo, .balInline, .balStats span, .balToggle, .balTable button, .balDrawer a {
+  display:flex; align-items:center; gap:10px;
+}
+.balHead { flex-wrap:wrap; color:var(--muted); font-size:13px; }
+.balHead h2 { display:flex; align-items:center; gap:10px; font-size:18px; letter-spacing:-.025em; color:var(--text); margin:0 auto 0 0; }
+.balHead h2 svg { color:var(--green); width:20px; flex:none; }
+.balHead h2 span { padding:3px 8px; border-radius:8px; font-size:12px; background:#ffffff0d; color:var(--muted); }
+.balHead select { width:auto; max-width:100%; color:var(--text); background:#080f11; border:1px solid var(--line); padding:10px 12px; border-radius:10px; }
+.balHead .btn, .balHead a { margin-inline-start:auto; }
+.balDemo { gap:6px; color:#c9b7ff; background:#a78bfa15; padding:5px 10px; border-radius:7px; font-weight:600; }
+.balPanel, .balStats > div { padding:clamp(16px,1.6vw,24px); }
+.panel.balPanel { container:balances / inline-size; background:linear-gradient(130deg,#172329f2,#0d1419fa 78%); border:1px solid var(--line); border-radius:20px; box-shadow:inset 0 1px #ffffff08,0 14px 40px -24px #000a; }
+.balPanel .balHead { margin-bottom:18px; }
+.balPanel .balHead a { margin-inline-start:0; }
+.balPanel a, .balDrawer a, .balStats a { color:var(--green); font-size:13px; }
+.balStats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.balStats > div {
+  --tone:var(--gold); display:grid; gap:8px; position:relative; min-inline-size:0;
+  grid-row:span 3; grid-template-rows:auto 1fr auto; grid-template-rows:subgrid;
+  border:1px solid color-mix(in srgb,var(--tone) 12%,var(--line)); border-radius:18px;
+  background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--tone) 10%,transparent),transparent 68%),linear-gradient(135deg,#172329,#0e171c);
+  box-shadow:inset 0 1px #ffffff08,0 12px 28px -22px #000b;
+}
+.balStats > div::before { content:''; position:absolute; inset: -1px 12% auto; height:1px; background:linear-gradient(90deg,transparent,var(--tone),transparent); opacity:.48; }
+.balStats > div:is(:hover,:focus-within) { border-color:color-mix(in srgb,var(--tone) 45%,var(--line)); }
+.balStats > div:nth-child(2) { --tone:var(--green); }
+.balStats > div:nth-child(3) { --tone:#fbbf6a; }
+.balStats > div:nth-child(4) { --tone:#fb7185; }
+.balanceStrip .balHead { margin-block-end:14px; }
+.balanceStrip .summaryTiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); font-variant-numeric:tabular-nums; }
+.balanceStrip .summaryTiles a { display:grid; grid-row:span 3; grid-template-rows:auto 1fr auto; grid-template-rows:subgrid; gap:10px; overflow-wrap:anywhere; }
+.balanceStrip .summaryTiles span { display:flex; gap:7px; font-size:14px; }
+.balanceStrip .summaryTiles svg { flex:none; }
+.balanceStrip .summaryTiles svg:first-child { color:var(--green); }
+.balanceStrip .summaryTiles svg:last-child { margin-inline-start:auto; }
+.balanceStrip .summaryTiles strong { line-height:1.15; color:#f1f5f5; }
+.balanceStrip .summaryTiles small { font-size:13px; color:#a6b8be; }
+.balanceStrip .summaryTiles a:focus-visible { outline:2px solid var(--green); outline-offset:3px; }
+.balanceStrip .summaryTiles a:last-child svg:first-child { color:#fbbf6a; }
+.shell .balanceStrip .summaryTiles a:first-child::before {
+  content:''; position:absolute; inset:0; z-index:-1;
+  background:radial-gradient(180px at var(--light-x,50%) var(--light-y,50%),#ffffff54,transparent);
+  opacity:0;
+}
+@container widgetFinance (width <= 800px) {
+  .shell .balanceStrip .summaryTiles { gap:0; }
+  .shell .balanceStrip .summaryTiles a:nth-child(3)::before { display:none; }
+  .shell .balanceStrip .summaryTiles a:nth-child(n+3) { border-top:1px solid var(--line); }
+  .shell .balanceStrip .summaryTiles strong { font-size:26px; }
+}
+@container widgetFinance (width <= 320px) {
+  .shell .balanceStrip .summaryTiles a+a::before { display:none; }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  [data-motion=on] .balanceStrip .summaryTiles svg:last-child { translate:0; transition:translate .2s ease; }
+  [data-motion=on] .balanceStrip .summaryTiles a:is(:hover,:focus-visible) svg:last-child { translate:2px -2px; }
+  .shell[data-motion=on] .balanceStrip .summaryTiles a:first-child::before { transition:opacity .25s; }
+  .shell[data-motion=on] .balanceStrip .summaryTiles a:first-child:hover::before { opacity:1; }
+}
+.balStats span { font-weight:600; font-size:14px; color:#dce7ea; }
+.balStats svg { width:34px; height:34px; padding:7px; flex:none; color:var(--tone); background:color-mix(in srgb,var(--tone) 9%,transparent); border:1px solid color-mix(in srgb,var(--tone) 16%,transparent); border-radius:11px; }
+.balStats strong, .balAmount { font-size:clamp(26px,2.5vw,38px); font-weight:650; line-height:1.2; letter-spacing:-.04em; color:var(--tone,var(--gold)); }
+.balStats, .balTable, .balDrawer, .balInline, .cashRow { font-variant-numeric:tabular-nums; }
+.balStats a { justify-self:start; }
+.balPanel a:hover, .balStats a:hover { text-decoration:underline; text-underline-offset:4px; }
+.balPanel small, .balStats small, .balDrawer :is(p,dt,small) { color:var(--muted); font-size:13px; }
+.balTable { width:100%; border-collapse:collapse; margin-block-end:18px; }
+.balTable :is(th,td) { padding:16px 10px; text-align:center; border-block-end:1px solid var(--line); }
+.balTable th { color:#b8c9cf; font-size:12px; font-weight:600; padding-block:12px; background:#080f1199; }
+.balTable td { font-size:14px; vertical-align:middle; }
+.balTable :is(th,td):first-child { padding-inline-start:16px; }
+.balTable th:first-child { border-start-start-radius:12px; }
+.balTable th:last-child { border-start-end-radius:12px; }
+.balTable th:first-child { text-align:start; }
+.balTable tbody tr { cursor:pointer; }
+.balTable tbody tr:is(:hover,:focus-within) { background:#52edc510; box-shadow:inset 2px 0 var(--green); }
+.balState { color:var(--green); }
+.balState::before, .balRisk::before, .balBadge::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:currentColor; margin-inline-end:7px; vertical-align:2px; }
+.balTable strong.balOld { color:var(--muted); }
+.balTable button { font-weight:650; max-inline-size:100%; }
+.balTable .avatar { flex:0 0 36px; height:36px; border-radius:11px; font-size:12px; }
+.balTable :is(th,td):is(:nth-child(4),:nth-child(5)) { text-align:end; }
+.balTable td:is(:nth-child(4),:nth-child(5)) { font-family:ui-monospace,Consolas,monospace; }
+.balTable strong, .balInline strong { color:var(--gold); font-size:16px; }
+.balTable td:last-child { color:var(--muted); font-size:13px; }
+.balTable td svg { display:inline; vertical-align:middle; }
+.balBadge { display:inline-block; font-weight:600; font-size:12px; padding:5px 10px; border-radius:999px; color:var(--muted); background:color-mix(in srgb,currentColor 9%,transparent); border:1px solid color-mix(in srgb,currentColor 16%,transparent); }
+.balBadge[data-tone=mint] { color:var(--green); }
+.balBadge[data-tone=rose], .balRisk { color:#fb7185; }
+.balBadge[data-tone=amber] { color:#fbbf6a; }
+.balInline { grid-column:1/-1; flex-wrap:wrap; border-block-start:1px solid var(--line); padding-block-start:12px; font-size:13px; color:var(--muted); }
+.balInline svg { margin-inline-start:auto; }
+.balInline:hover { color:var(--green); }
+@media (prefers-reduced-motion:no-preference) {
+  [data-motion=on] :is(.balStats > div,.balTable tbody tr,.cashRow) { transition:background-color .18s,border-color .18s,box-shadow .18s; }
+}
+.balToggle input { width:auto; accent-color:var(--green); }
+.balDrawer:modal { margin:0 0 0 auto; width:min(430px,100%); max-width:100%; height:100dvh; max-height:100dvh; padding:26px; border:0; border-inline-start:1px solid var(--line); border-radius:0; background:#10191e; color:var(--text); overscroll-behavior:contain; overflow:auto; }
+.balDrawer::backdrop { background:#03090bbb; overflow:hidden; overscroll-behavior:contain; }
+.balDrawer form[method=dialog] { float:right; }
+.balDrawer h1 { font-size:24px; margin:0; }
+.balAmount { margin-block:24px 4px; }
+.balDrawer dl { margin-block:22px; }
+.balDrawer dl div { display:flex; justify-content:space-between; gap:10px; padding-block:11px; border-bottom:1px solid var(--line); }
+.balDrawer dd { text-align:end; }
+.balSim { display:grid; gap:14px; margin-block-start:26px; padding:18px; background:#172329; border-radius:14px; }
+.balSim label { display:grid; gap:5px; font-size:13px; color:var(--muted); }
+.balSim :is(input,select) { width:100%; padding:10px; background:#080f11; color:var(--text); border:1px solid var(--line); border-radius:8px; }
+@container balances (max-width: 840px) {
+  .balTable, .balTable tbody { display:block; }
+  .balTable thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .balTable tr { display:grid; gap:10px; padding:14px; margin-block:10px; background:#080f1159; border:1px solid var(--line); border-radius:14px; }
+  .balTable tbody tr td:first-child { padding:0 0 10px; border-block-end:1px solid var(--line); }
+  .balTable td { display:flex; align-items:center; gap:6px; padding:0; border:0; }
+  .balTable td[data-label]::before { content:attr(data-label); font:13px 'DM Sans Variable',sans-serif; color:var(--muted); margin-inline-end:auto; }
+  .balHead select { flex:1 1 130px; }
+  .balHead h2 { flex-basis:100%; }
+}
+@container finance (width < 880px) {
+  .balStats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container balances (width < 880px) {
+  .balStats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container (width < 550px) {
+  .balStats { gap:10px; }
+  .balStats > div { padding:12px; }
+  .balStats span { font-size:12px; gap:6px; }
+  .balStats svg { width:26px; height:26px; padding:4px; border-radius:8px; }
+  .balStats :is(small,a) { font-size:12px; }
+  .balStats strong { font-size:25px; }
+}
+@container (width < 310px) {
+  .balStats { grid-template-columns:1fr; }
+}

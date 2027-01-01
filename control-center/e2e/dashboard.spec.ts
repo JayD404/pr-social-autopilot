@@ -20,16 +20,113 @@ test('inventaris offline, navigasi keyboard dan menu pada 390 px', async ({ page
   await expect(page.locator('.person .online')).toHaveCount(0)
   await page.getByRole('link', { name: 'Log jokowis' }).focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#logs\?account=/)
+  await expect(page).toHaveURL(/\/logs\?account=/)
   await page.setViewportSize({ width: 390, height: 844 })
   for (const key of ['overview', 'activity', 'logs', 'alerts', 'accounts', 'servers', 'settings']) {
     await page.getByRole('button', { name: 'Menu', exact: true }).click()
-    await page.locator(`nav a[href="#${key}"]`).click()
+    await page.locator(`nav a[href="/${key === 'overview' ? '' : key}"]`).click()
     await expect(page.locator('main h1').first()).toBeVisible()
     await expect(page.locator('main')).not.toContainText('Memuat tampilan…')
     expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth), key).toBe(true)
   }
   expect(errors).toEqual([])
+})
+
+test('judul tidak menumpuk setelah berganti tab berulang kali', async ({ page }) => {
+  await page.goto('/')
+  const titles = page.locator('main > h1')
+  for (const key of ['accounts', 'servers', 'accounts', 'servers', 'reports', 'activity', 'logs', 'reports']) {
+    const link = page.locator(`nav a[href="/${key}"]`)
+    await link.click()
+    await expect(titles).toHaveText([await link.innerText()])
+  }
+  await page.locator('nav a[href="/"]').click()
+  await expect(page.locator('.pageHead h1')).toBeVisible()
+  await expect(titles).toHaveCount(0)
+})
+
+test('bookmark lama, refresh, riwayat dan ikon tab', async ({ page, request }) => {
+  await page.goto('/#logs?account=jigs')
+  await expect(page).toHaveURL('/logs?account=jigs')
+  await page.locator('nav a[href="/activity"]').click()
+  await expect(page).toHaveURL('/activity')
+  await page.reload()
+  await expect(page).toHaveTitle('Aktivitas · PR.SOCIAL')
+  await page.goBack()
+  await expect(page.locator('#activity-account')).toHaveValue('jigs')
+  await page.goForward()
+  await expect(page.locator('main > h1')).toHaveText('Aktivitas')
+  const icon = await page.locator('link[rel=icon]').getAttribute('href')
+  const response = await request.get(icon!)
+  expect(response.headers()['content-type']).toContain('image/svg+xml')
+  expect((await request.get('/api/not-a-page')).status()).toBe(404)
+})
+
+test('skeleton menunggu data, kartu mengikuti pointer dan efek bisa dijeda', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/snapshot', async route => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/#accounts')
+  await expect(page.locator('.loadingCard').first()).toBeVisible()
+  release()
+  const card = page.locator('.cc-account').first()
+  await card.hover({ position: { x: 28, y: 28 } })
+  await expect(page.locator('.loadingCard')).toHaveCount(0)
+  await expect.poll(() => card.evaluate(el => getComputedStyle(el).transform)).toMatch(/^matrix3d/)
+  await page.getByRole('button', { name: 'Jeda animasi' }).click()
+  await card.hover()
+  await expect(card).toHaveCSS('transform', 'none')
+  await expect(page.locator('.silkText')).toHaveCSS('animation-name', 'none')
+})
+
+test('gerak latar dapat dijeda tanpa menghentikan panel dan mengikuti preferensi sistem', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const waves = page.locator('.signalField .current')
+  await expect(waves).toHaveCSS('animation-name', 'drift')
+  await page.getByRole('button', { name: 'Jeda animasi' }).click()
+  await expect(waves).toHaveCSS('animation-name', 'none')
+  await page.reload()
+  await expect(waves).toHaveCSS('animation-name', 'none')
+  await expect(page.getByText('Lokal terhubung')).toBeVisible()
+  await page.getByRole('button', { name: 'Aktifkan animasi' }).click()
+  await expect(waves).toHaveCSS('animation-name', 'drift')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(waves).toHaveCSS('animation-name', 'none')
+})
+
+test('grafik arsip mengikuti pilihan VM dan waktu tanpa mengaktifkan SSH', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventTarget {
+      close() {}
+    } as unknown as typeof EventSource
+  })
+  await page.route('**/api/snapshot', async route => {
+    const data = await (await route.fetch()).json()
+    const at = Date.now() - 86400000
+    const serverId = data.servers[1].id
+    data.history = [20, 0].map(minutes => ({
+      serverId, at: at - minutes * 60000, cpu: 17, ram: 61, disk: 31, uptime: 2400, reviews: {},
+    }))
+    data.health[serverId] = { connected: null, stale: true, lastSuccess: at, sample: data.history[1] }
+    await route.fulfill({ json: data })
+  })
+  await page.goto('/')
+  const chart = page.locator('.scope')
+  await expect(chart).toContainText('Arsip')
+  await page.locator('.branch button').first().click()
+  await expect(chart).toContainText('Belum ada sampel')
+  await page.locator('.branch button').nth(1).click()
+  await expect(chart).toContainText('Arsip')
+  await expect(chart).toContainText('Ada celah data')
+  await expect(chart.locator('.readings')).toContainText('17%')
+  await chart.getByRole('button', { name: '15 mnt' }).click()
+  await expect(chart).not.toContainText('Ada celah data')
+  await expect(page.locator('.branch .online')).toHaveCount(0)
 })
 
 test('dua tab menerima inventaris sama tanpa menyalakan SSH', async ({ context, page }) => {

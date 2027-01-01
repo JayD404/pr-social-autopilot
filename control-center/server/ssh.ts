@@ -25,6 +25,7 @@ export async function collect(target: Target, script: string, signal: AbortSigna
   if (signal.aborted) throw failure
   return new Promise<string>((resolve, reject) => {
     const ssh = spawn('ssh', [
+      ...(process.env.CONTROL_CENTER_SSH_CONFIG ? ['-F', process.env.CONTROL_CENTER_SSH_CONFIG] : []),
       '-T', '-a', '-x', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
       '-oClearAllForwardings=yes', '-oControlPath=none', '-oConnectTimeout=12',
       '--', target.alias, 'python3 -I -B -',

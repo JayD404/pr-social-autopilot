@@ -1,6 +1,9 @@
 import { serverSchema, type Server } from '../shared/schema.ts'
 import type { Health, Monitor, ProcessInfo, Reading, Sample } from '../shared/telemetry.ts'
 import { createHistory } from './history.ts'
+import { createObservations } from './observations.ts'
+import { createIntent, retryDelay, type RecoveryPolicy } from './recovery.ts'
+import { evaluateResources } from './resource-alerts.ts'
 import { createSettings, requireWake } from './settings.ts'
 import type { readHost } from './sources.ts'
 import type { Store } from './store.ts'
@@ -11,16 +14,21 @@ type Activity = ProcessInfo & {
 type State = {
   connected: boolean | null
   error?: string
+  failures?: number
+  recovery?: Health['recovery']
+  retryAt?: number
   counters?: { total: number; idle: number; uptime: number }
   processes: Map<string, Activity>
-  high: Set<string>
+  checkedAt?: number
 }
-const blank = (): State => ({ connected: null, processes: new Map(), high: new Set() })
+const blank = (): State => ({ connected: null, processes: new Map() })
 const sameTarget = (a: Server, b?: Server) => a.kind === b?.kind && a.alias.toLowerCase() === b.alias.toLowerCase()
 
-export function createMonitor(store: Store, read: typeof readHost): Monitor {
+export function createMonitor(store: Store, read: typeof readHost, policy: RecoveryPolicy = { enabled: false }): Monitor {
   const settings = createSettings(store)
   const history = createHistory(store)
+  const observations = createObservations(store.db)
+  const intent = createIntent(store.db, policy.enabled)
   const listeners = new Set<() => void>()
   const notify = () => listeners.forEach(fn => fn())
   const states = new Map<string, State>()
@@ -29,6 +37,7 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
   const active = new Map<string, AbortController>()
   let servers = store.inventory().servers
   let closed = false
+  let schedulerAt: number | undefined
 
   // A paused or disconnected host may never send another sample to trigger SSE.
   function markStaleLater(server: Server, at: number) {
@@ -49,6 +58,9 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
       state.connected = null
       state.error = undefined
       state.counters = undefined
+      state.failures = 0
+      state.recovery = 'paused'
+      state.retryAt = undefined
     }
   }
 
@@ -60,6 +72,7 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
         clearTimeout(staleTimers.get(server.id))
         staleTimers.delete(server.id)
         history.clear(server.id)
+        observations.clear(server.id)
         states.delete(server.id)
       }
     }
@@ -77,17 +90,19 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
       const busy = 1 - (idle - previous.idle) / (total - previous.total)
       if (busy >= 0) cpu = Math.round(busy * 1000) / 10
     }
+    const recent = state.checkedAt !== undefined && at - state.checkedAt < 2 * server.interval * 1000
+    const compareProcesses = recent && state.connected === true
+    if (recent && state.connected === false) history.alert(id, 'Koneksi server pulih')
+    state.checkedAt = at
     state.counters = { total, idle, uptime }
     state.connected = true
+    state.failures = 0
+    state.recovery = 'active'
+    state.retryAt = undefined
     state.error = undefined
     const sample: Sample = { serverId: id, at, cpu, ram, disk, uptime, reviews: Object.create(null) }
-    for (const metric of ['cpu', 'ram', 'disk'] as const) {
-      const value = sample[metric]
-      if (value !== null && value >= preferences[metric]) {
-        if (!state.high.has(metric)) history.alert(id, `${metric.toUpperCase()} mencapai ambang ${preferences[metric]}%`)
-        state.high.add(metric)
-      } else state.high.delete(metric)
-    }
+    if (reading.memory !== undefined) sample.memory = reading.memory
+    evaluateResources(store.db, sample, server.interval, preferences, message => history.alert(id, message))
     const progress = history.progress(id)
     for (const account of accounts.filter(a => a.serverId === id)) {
       const key = account.id
@@ -97,7 +112,11 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
         since: at, running: null, lastActivity: null, waitingUntil: 0, events: [], idle: false, ...progress.get(key),
       }
       state.processes.set(key, info)
+      const previousRunning = info.running
       info.running = source?.running ?? null
+      if (compareProcesses && previousRunning !== null && info.running !== null && previousRunning !== info.running) {
+        history.alert(id, info.running ? 'Proses pulih' : 'Proses berhenti', key)
+      }
       info.reason = info.running === null ? 'Sumber tidak tersedia' : source?.gap ? 'Log terpotong atau dirotasi' : undefined
       if (!source) continue
       if (!source.gap || source.events.some(e => e.type !== 'error')) sample.reviews[key] = 0
@@ -111,7 +130,7 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
         } else if (event.type === 'wait') {
           info.waitingUntil = event.at + (event.waitSeconds ?? 0) * 1000
         } else if (event.type === 'warning') {
-          history.alert(id, 'Periksa login atau verifikasi', key)
+          history.alert(id, event.message, key)
         } else if (event.type === 'restart') {
           if (info.lastRestart !== undefined && Math.abs(event.at - info.lastRestart) <= 15 * 60_000) {
             history.alert(id, 'Runner dimulai ulang berulang kali', key)
@@ -130,31 +149,53 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
     return sample
   }
 
-  function schedule(server: Server) {
+  function schedule(server: Server, delay = server.interval * 1000) {
     clearTimeout(timers.get(server.id))
     if (closed || server.paused) return
     const timer = setTimeout(() => {
       timers.delete(server.id)
       const current = settings.current(server.id)
       if (!current || current.paused || !sameTarget(server, current)) return
+      schedulerAt = Date.now()
       if (active.has(server.id)) schedule(current)
-      else void collect(current)
-    }, server.interval * 1000)
+      else void collect(current).catch(() => {
+        // Never retry an Instabox wake or leak a rejected timer promise on local storage errors.
+        if (current.kind === 'lightsail' && !closed && !timers.has(current.id)) schedule(current)
+      })
+    }, delay)
     timers.set(server.id, timer)
   }
 
   function failed(server: Server, received = false) {
     const { id } = server
     const state = states.get(id) ?? blank()
+    const disconnected = !received && state.connected !== false
     state.connected = received ? null : false
     state.error = received ? 'Gagal menyimpan sampel lokal' : 'Koneksi SSH gagal'
     state.counters = undefined
     states.set(id, state)
+    state.checkedAt = Date.now()
     if (server.kind === 'instabox') {
+      // SSH failure isn't provider evidence. Never infer cooldown or renew wake consent.
+      state.recovery = 'confirmation'
       clearTimeout(timers.get(id))
       timers.delete(id)
-      store.saveServer({ ...server, paused: true })
-    } else schedule(server)
+      try { store.saveServer({ ...server, paused: true }) }
+      catch { state.error = 'Gagal menyimpan jeda. Pemantauan dihentikan.' }
+    } else {
+      state.failures = (state.failures ?? 0) + 1
+      const delay = policy.enabled ? retryDelay(state.failures) : server.interval * 1000
+      state.recovery = 'waiting'
+      state.retryAt = Date.now() + delay
+      schedule(server, delay)
+    }
+    try {
+      const status = server.kind === 'instabox' ? (received ? 'paused' : 'failed-paused') : (received ? 'unknown' : 'down')
+      observations.record(id, state.checkedAt, status, server.interval)
+      if (disconnected) history.alert(id, 'Koneksi SSH terputus')
+    } catch {
+      state.error = 'Gagal menyimpan riwayat lokal. Periksa ruang penyimpanan panel.'
+    }
   }
 
   async function collect(server: Server) {
@@ -167,11 +208,22 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
     const stale = () => controller.signal.aborted || before !== settings.version(id)
     let received = false
     try {
+      const pending = states.get(id)
+      if (pending?.recovery === 'waiting') {
+        pending.recovery = 'retrying'
+        pending.retryAt = undefined
+        notify()
+        if (stale()) return
+      }
       const reading = await read({ alias: server.alias, kind: server.kind }, history.cursors(id), controller.signal)
       if (stale()) return
       received = true
       const state = structuredClone(states.get(id) ?? blank())
-      history.record(server, reading, fresh => consume(server, fresh, state))
+      history.record(server, reading, fresh => {
+        const sample = consume(server, fresh, state)
+        observations.record(id, sample.at, 'up', server.interval)
+        return sample
+      })
       states.set(id, state)
       markStaleLater(server, Date.now())
       schedule(server)
@@ -184,10 +236,18 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
     }
   }
 
-  // A new local session always starts offline, even after an unclean exit.
+  // Inventory alone is never permission to resume. No read-only Instabox adapter is available.
   const previous = history.samples()
   for (const server of servers) {
-    if (!server.paused) store.saveServer({ ...server, paused: true })
+    const requested = intent.matches(server)
+    const resume = requested && !server.paused && server.kind === 'lightsail'
+    if (resume) schedule(server)
+    else {
+      if (!server.paused) store.saveServer({ ...server, paused: true })
+      if (requested && server.kind === 'instabox') states.set(server.id, { ...blank(), recovery: 'confirmation' })
+      else intent.forget(server.id)
+    }
+    observations.record(server.id, Date.now(), resume ? 'unknown' : 'paused', server.interval)
     const sample = previous.findLast(s => s.serverId === server.id)
     if (sample) markStaleLater(server, sample.at)
   }
@@ -198,13 +258,15 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
       const samples = history.samples()
       const health: Record<string, Health> = Object.create(null)
       const processes: Record<string, ProcessInfo> = Object.create(null)
-      for (const { id, interval } of inventory.servers) {
+      for (const { id, interval, paused } of inventory.servers) {
         const sample = samples.findLast(s => s.serverId === id)
         const connected = states.get(id)?.connected ?? null
         health[id] = {
           connected, sample, lastSuccess: sample?.at ?? null,
           stale: !!sample && Date.now() - sample.at >= 2 * interval * 1000,
           error: states.get(id)?.error,
+          recovery: states.get(id)?.recovery ?? (paused ? 'paused' : 'active'),
+          retryAt: states.get(id)?.retryAt,
         }
       }
       for (const { serverId, id } of inventory.accounts) {
@@ -215,7 +277,7 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
           events: info?.events ?? [], reason: live ? info?.reason : undefined,
         }
       }
-      return { ...inventory, history: samples, health, processes, alerts: history.alerts() }
+      return { ...inventory, history: samples, health, processes, alerts: history.alerts(), schedulerAt }
     },
     subscribe(fn) {
       listeners.add(fn)
@@ -226,14 +288,20 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
       if (closed || !server?.alias) throw new Error('Atur alias SSH terlebih dahulu.')
       requireWake(server, confirmWake)
       if (active.has(id)) return
-      if (server.paused) store.saveServer({ ...server, paused: false })
+      if (server.paused) {
+        store.saveServer({ ...server, paused: false })
+        observations.record(id, Date.now(), 'unknown', server.interval)
+      }
+      intent.remember(server)
       await collect({ ...server, paused: false })
     },
     pause(id) {
       const server = settings.current(id)
       if (!server) throw new Error('Server tidak ditemukan.')
       stop(id)
+      intent.forget(id)
       if (!server.paused) store.saveServer({ ...server, paused: true })
+      observations.record(id, Date.now(), 'paused', server.interval)
       notify()
     },
     ack(id) {
@@ -273,34 +341,50 @@ export function createMonitor(store: Store, read: typeof readHost): Monitor {
       settings.apply(server, ticket)
       stop(server.id)
       synchronize()
+      if (server.paused) intent.forget(server.id)
+      else {
+        intent.remember(server)
+        const state = states.get(server.id)
+        if (state) state.recovery = 'active'
+      }
+      observations.record(server.id, Date.now(), server.paused ? 'paused' : 'unknown', server.interval)
       schedule(server)
       notify()
     },
     rollback(id) {
       settings.rollback(id)
       stop(id)
+      intent.forget(id)
       synchronize()
+      observations.record(id, Date.now(), 'paused', settings.current(id)!.interval)
       notify()
     },
     remove(id) {
       stop(id)
+      intent.forget(id)
       settings.remove(id)
       synchronize()
       notify()
     },
     reset() {
+      intent.clear()
       for (const id of new Set([...active.keys(), ...timers.keys(), ...states.keys()])) stop(id)
       settings.reset()
       synchronize()
-      for (const server of servers) schedule(server)
+      for (const server of servers) {
+        if (!server.paused) store.saveServer({ ...server, paused: true })
+        observations.record(server.id, Date.now(), 'paused', server.interval)
+      }
       notify()
     },
     close() {
+      if (closed) return
       closed = true
       listeners.clear()
       for (const timer of staleTimers.values()) clearTimeout(timer)
       staleTimers.clear()
       for (const id of [...active.keys(), ...timers.keys()]) stop(id)
+      for (const server of store.inventory().servers) observations.record(server.id, Date.now(), 'unknown', server.interval)
     },
   }
 }

@@ -10,7 +10,9 @@ export type LogEvent = {
   type: 'review' | 'wait' | 'warning' | 'restart' | 'activity' | 'error' | 'other'
   waitSeconds?: number
 }
+export type Memory = { total: number; used: number; swapTotal: number; swapUsed: number }
 export type Reading = {
+  memory?: Memory
   cpuTotal: number
   cpuIdle: number
   ram: number
@@ -20,6 +22,7 @@ export type Reading = {
   sources: Record<string, { running: boolean | null; events: LogEvent[]; gap?: boolean }>
 }
 export type Sample = {
+  memory?: Memory
   serverId: string
   at: number
   cpu: number | null
@@ -29,6 +32,8 @@ export type Sample = {
   reviews: Record<string, number>
 }
 export type Health = {
+  recovery?: 'waiting' | 'retrying' | 'paused' | 'active' | 'confirmation'
+  retryAt?: number
   connected: boolean | null
   stale: boolean
   lastSuccess: number | null
@@ -50,6 +55,7 @@ export type Alert = {
   read: boolean
 }
 export type Snapshot = Inventory & {
+  schedulerAt?: number
   health: Record<string, Health>
   processes: Record<string, ProcessInfo>
   alerts: Alert[]

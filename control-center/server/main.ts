@@ -18,6 +18,8 @@ if (existsSync(dist)) {
   }
 }
 const aliases = join(home, 'aliases.txt')
+const panelConfig = join(home, 'ssh_config')
+if (existsSync(panelConfig)) process.env.CONTROL_CENTER_SSH_CONFIG = panelConfig
 if (process.env.CONTROL_CENTER_ALIASES === undefined && existsSync(aliases)) {
   process.env.CONTROL_CENTER_ALIASES = readFileSync(aliases, 'utf8').trim()
 }
@@ -26,7 +28,7 @@ if (process.env.CONTROL_CENTER_ALIASES === undefined && existsSync(aliases)) {
 const server = createServer()
 server.listen(3000, '127.0.0.1', () => {
   const store = openStore(join(home, 'control.sqlite'))
-  const monitor = createMonitor(store, readHost)
+  const monitor = createMonitor(store, readHost, { enabled: process.env.CONTROL_CENTER_RECOVERY === '1' })
   server.on('request', createApp(store, monitor))
   console.log('Control Center tersedia di http://127.0.0.1:3000')
   function shutdown() {

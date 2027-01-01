@@ -3,6 +3,8 @@ import type { Snapshot } from '../shared/telemetry.ts'
 import { mutate } from './api.ts'
 import { ServerRows } from './Inventory.tsx'
 import './forms.css'
+import ResourceLimits from './ResourceLimits.tsx'
+import { BalanceSettings } from './Balances.tsx'
 
 const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')]
 
@@ -11,7 +13,8 @@ export default function Settings({ data }: { data: Snapshot }) {
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const preferences = data.preferences
-  return <div className="cc-stack">
+  return <div className="cc-stack settingsCards">
+    <BalanceSettings />
     <form className="panel cc-section cc-stack" key={JSON.stringify(preferences)}
       onChange={() => { setSaved(false); setError('') }} onSubmit={async event => {
         event.preventDefault()
@@ -30,8 +33,9 @@ export default function Settings({ data }: { data: Snapshot }) {
       }}>
       <h2>Preferensi</h2>
       <fieldset className="cc-grid" disabled={busy}>
-        <label>Zona waktu tampilan<input list="cc-zones" name="timezone" required defaultValue={preferences.timezone} /></label>
-        <datalist id="cc-zones">{zones.map(z => <option key={z} value={z} />)}</datalist>
+        <label>Zona waktu tampilan<select name="timezone" required defaultValue={preferences.timezone}>
+          {[...new Set(['Asia/Makassar','Asia/Jakarta','Asia/Jayapura',preferences.timezone,...zones])].map(z => <option key={z}>{z}</option>)}
+        </select></label>
         {(['cpu', 'ram', 'disk'] as const).map(name => <label key={name}>Ambang {name === 'disk' ? 'disk' : name.toUpperCase()} (%)
           <input type="number" required min={0} max={100} step="any" name={name} defaultValue={preferences[name]} />
         </label>)}
@@ -47,5 +51,6 @@ export default function Settings({ data }: { data: Snapshot }) {
       <p className="cc-hint">Pilih Edit untuk mengaktifkan pemantauan atau mengubah interval (30–900 detik).</p>
       <ServerRows data={data} compact />
     </section>
+    <ResourceLimits />
   </div>
 }

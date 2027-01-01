@@ -1,0 +1,114 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import { z } from 'zod'
+import { amount, assess, dollars, reading, transition, units, type Reading } from '../shared/balances.ts'
+import type { Alert, Snapshot } from '../shared/telemetry.ts'
+
+const key = 'panel-saldo-simulation-v1'
+const threshold = z.union([z.literal(''), amount.refine(v => amount.safeParse(v).success && units(v) > 0n)])
+export const preferences = z.object({
+  limit: threshold, overrides: z.record(z.string(), threshold),
+  minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]), enabled: z.boolean(),
+})
+const store = z.object({
+  settings: preferences,
+  readings: z.record(z.string(), reading), above: z.record(z.string(), z.boolean()),
+  alerts: z.array(z.object({ id:z.string(), at:z.number(), accountId:z.string(), serverId:z.string(), message:z.string(), read:z.boolean() })),
+})
+type Store = z.infer<typeof store>
+type Account = Snapshot['accounts'][number]
+const empty: Store = { settings: {limit:'', overrides:{}, minutes:30, enabled:false}, readings:{}, above:{}, alerts:[] }
+const demo = location.host === '127.0.0.1:3107'
+function load(): Store {
+  if (!demo) return empty
+  try { return store.parse(JSON.parse(localStorage.getItem(key) ?? 'null')) } catch { return empty }
+}
+function example(accounts: Account[], now: number): Store {
+  const readings: Store['readings'] = {}
+  for (const [i, account] of accounts.entries()) {
+    if (i >= 3) break
+    readings[account.id] = {amount:['0.42','1.08','0.07'][i], at:now - (i === 2 ? 150 : 2 + i) * 60000, status:'Aktif', failed:false}
+  }
+  return { ...empty, readings }
+}
+
+function update(state: Store, accounts: Account[], now: number, previous?: Store) {
+  const above = {...state.above}
+  const alerts = [...state.alerts]
+  for (const account of accounts) {
+    const {id, alias, serverId} = account
+    const {settings} = state
+    const row = assess(state.readings[id], settings.overrides[id] || settings.limit, settings.minutes, now)
+    const next = transition(above[id] === true, row)
+    above[id] = next.above && (settings.enabled || above[id] === true)
+    if (!settings.enabled) continue
+    const add = (message:string) => alerts.unshift({id:`demo:${crypto.randomUUID()}`, accountId:id, serverId,
+      message:`Simulasi · ${alias} · ${message}`, at:now, read:false})
+    if (next.notify) add(`Saldo ${dollars(row.value)} mencapai batas ${dollars(row.limit)}`)
+    if (previous) {
+      const before = assess(previous.readings[id], '', settings.minutes, now)
+      if (row.issue && before.status !== row.status) add(`Status akun ${row.status}`)
+      if (row.value === null && before.label !== row.label) add(row.label)
+    }
+  }
+  return {...state, above, alerts:alerts.slice(0,100)}
+}
+
+export function useBalancePreview(data?: Snapshot) {
+  const [state, setState] = useState(load)
+  const [now, setNow] = useState(Date.now)
+  const [error, setError] = useState(false)
+  const accounts = data?.accounts ?? []
+  const initial = demo && !Object.keys(state.readings).length && accounts.length > 0
+  const current = initial ? {...state, readings:example(accounts, now).readings} : state
+  useEffect(() => {
+    if (!demo) return
+    const timer = setInterval(() => setNow(Date.now()), 30000)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (initial) setState(current)
+    else if (demo && data) {
+      try { localStorage.setItem(key, JSON.stringify(state)); setError(false) } catch { setError(true) }
+    }
+  }, [state, initial, !!data])
+  const {settings, readings} = current
+  const rows = accounts.map(account => {
+    const sample = readings[account.id]
+    return {account, sample, server:data?.servers.find(s => s.id === account.serverId)?.label ?? '—',
+      ...assess(sample, settings.overrides[account.id] || settings.limit, settings.minutes, now)}
+  })
+  const fresh = rows.filter(r => r.value !== null)
+  const total = fresh.length ? fresh.reduce((sum,r) => sum + r.value!, 0n) : null
+  function simulate(account: Account, sample: Reading) {
+    if (!demo) return
+    const time = Date.now()
+    setNow(time)
+    setState(old => {
+      const changed = {...old, readings:{...old.readings, [account.id]:sample}}
+      return update(changed, [account], time, old)
+    })
+  }
+  function save(settings: Store['settings']) {
+    if (!demo) return
+    setState(old => {
+      const above = {...old.above}
+      for (const {id} of accounts) {
+        const limit = settings.overrides[id] || settings.limit
+        const prior = old.settings.overrides[id] || old.settings.limit
+        if ((limit && units(limit)) !== (prior && units(prior))) above[id] = false
+      }
+      return update({...old, settings, above}, accounts, Date.now())
+    })
+  }
+  function ack(id?: string) {
+    setState(old => ({...old, alerts:old.alerts.map(a => !id || id === a.id ? {...a,read:true} : a)}))
+  }
+  return {demo, rows, total, count:fresh.length, ready:rows.filter(r=>r.ready).length, settings, save, simulate,
+    now, alerts:current.alerts as Alert[], ack, error, reset:() => { if (demo) {setNow(Date.now()); setState(example(accounts,Date.now()))} }}
+}
+export const BalanceContext = createContext<ReturnType<typeof useBalancePreview> | null>(null)
+export function useBalances() {
+  const value = useContext(BalanceContext)
+  if (!value) throw new Error('BalanceContext missing')
+  return value
+}

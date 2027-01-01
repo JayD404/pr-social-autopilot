@@ -15,7 +15,7 @@ const file = (text: string, inode = '123', start = 0) => ({
   running: true, inode, start, data: Buffer.from(text).toString('base64'),
 })
 
-function reply(sources: object, code = 0) {
+function reply(sources: object, code = 0, memory?:object) {
   let script = ''
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn(),
@@ -23,7 +23,7 @@ function reply(sources: object, code = 0) {
   child.stdin.on('data', chunk => { script += chunk })
   vi.mocked(spawn).mockImplementationOnce(() => {
     queueMicrotask(() => {
-      child.stdout.end(JSON.stringify({ ...metrics, sources }))
+      child.stdout.end(JSON.stringify({ ...metrics, sources, memory }))
       child.emit('close', code)
     })
     return child as unknown as ReturnType<typeof spawn>
@@ -51,6 +51,17 @@ it('retains incomplete UTF-8 until the next read and counts bytes', () => {
   const bytes = Buffer.from('é\n🌳\n')
   expect(decodeChunk(bytes.subarray(0, 5), 20)).toEqual({ lines: ['é'], next: 23 })
   expect(decodeChunk(bytes.subarray(3), 23)).toEqual({ lines: ['🌳'], next: 28 })
+})
+
+it('validates memory and only labels explicit source-specific account conditions', async () => {
+  const memory = {total:1024, used:512, swapTotal:256, swapUsed:0}
+  reply({jigs:file('account restricted\nno challenge required\n'),jokowis:file('challenge required\n')},0,memory)
+  const reading = await readHost(target,{},signal)
+  expect(reading.memory).toEqual(memory)
+  expect(reading.sources.jigs.events.map(e=>e.message)).toEqual(['Restricted · akun dibatasi','Periksa login atau verifikasi'])
+  expect(reading.sources.jokowis.events[0].message).toContain('Challenge')
+  reply({},0,{...memory, swapUsed:999})
+  await expect(readHost(target,{},signal)).rejects.toThrow('Data metrik tidak valid')
 })
 
 it('isolates profiles, hides arbitrary text and counts only explicit review outcomes', async () => {

@@ -1,0 +1,47 @@
+.cashFilters { display:flex; flex-wrap:wrap; gap:12px; align-items:end; padding:16px; background:#10191ee6; border:1px solid var(--line); border-radius:16px; }
+.cashFilters label { display:grid; gap:6px; flex:1 1 125px; min-inline-size:0; font-size:13px; color:var(--muted); }
+.cashFilters :is(input,select), .cashPage input[type=search] { inline-size:100%; min-inline-size:0; padding:9px 12px; border:1px solid #374b52; border-radius:9px; color:var(--text); background:#080f11; min-height:42px; }
+.cashSearch { display:flex; align-items:center; position:relative; }
+.cashSearch svg { position:absolute; inset-inline-start:12px; pointer-events:none; }
+.cashPage input[type=search] { max-inline-size:240px; padding-inline-start:36px; }
+.cashFilters .btn { min-block-size:42px; color:var(--green); background:#52edc50b; border-color:#52edc540; }
+.cashPage .balStats > div:first-child { --tone:#52edc5; }
+.cashPage .balStats > div:nth-child(2) { --tone:#e9c98a; }
+.cashPage .balStats > div:last-child { --tone:#a78bfa; }
+.cashPage:has(.cashTable) .balStats > div:nth-child(3) { --tone:#fb7185; }
+.cashPage .balStats .cashLoss { color:#fb7185; }
+.cashPage .cashTable td:nth-child(6) { font-family:ui-monospace,monospace; }
+.cashPage .cashTable :is(td,th):nth-child(6) { text-align:end; }
+.cashPage .cashTable :is(td,th):is(:nth-child(4),:nth-child(5)) { text-align:center; font-family:inherit; }
+.cashTable td:is(:nth-child(3),:nth-child(5)) { color:var(--muted); }
+.cashTable td:nth-child(2) { font-weight:650; }
+.cashPlot { height:clamp(220px,25cqi,300px); font-size:12px; margin-block:22px 12px; }
+.cashKey, .cashShare b, .cashRatio { display:flex; align-items:center; gap:9px; }
+.cashKey i { width:10px; height:10px; border-radius:3px; }
+.cashDetail summary { color:var(--green); cursor:pointer; margin-block-start:16px; border-block-start:1px solid var(--line); padding-block-start:14px; font-size:14px; font-weight:600; }
+.cashRow { display:flex; flex-wrap:wrap; align-items:center; gap:14px; width:100%; padding:16px 6px; border-top:1px solid var(--line); text-align:start; }
+.cashRow > :not(svg) { flex:1 1 120px; min-width:0; }
+.cashRow small { display:block; }
+.cashRow.cashShare { display:grid; grid-template-columns:1.2fr 1fr 1fr 1.5fr; }
+.cashShare .avatar { border-radius:12px; border:1px solid #ffffff12; }
+.cashShare > span:nth-child(3) { color:var(--green); font-weight:650; }
+.cashShare small { font-weight:450; margin-block-end:4px; }
+.cashRatio { justify-content:space-between; font-size:13px; font-weight:650; }
+.cashRatio meter { appearance:none; flex:1; min-inline-size:0; height:7px; background:#293a40; border-radius:8px; }
+.cashRatio meter::-webkit-meter-bar { border:none; background:#293a40; }
+.cashRatio meter::-webkit-meter-optimum-value { background:var(--green); border-radius:8px; }
+.cashRatio meter::-moz-meter-bar { background:var(--green); border-radius:8px; }
+.cashExpenses .cashRow b { text-align:end; font-size:18px; color:var(--gold); }
+.cashExpenses .cashRow { margin-block-end:12px; }
+@container balances (width < 650px) {
+  .cashRow.cashShare { grid-template-columns:1fr 1fr; gap:12px; }
+  .cashShare :is(b,.cashRatio) { grid-column:1/-1; }
+  .cashSearch,.cashPage input[type=search] { inline-size:100%; max-inline-size:none; }
+  .cashExpenses .cashRow b { text-align:start; }
+}
+.cashRow:hover { background:#52edc50c; }
+@media(max-width:550px) {
+  .cashFilters > * { flex:1 1 42%; }
+  .cashFilters label { flex-basis:42%; }
+  .cashRow { gap:8px; font-size:13px; }
+}

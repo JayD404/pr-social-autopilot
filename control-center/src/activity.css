@@ -52,25 +52,27 @@
 .activity-trend .activity-row { margin-bottom: 12px; }
 .activity-trend strong { color: var(--text); font-weight: 550; }
 .activity-empty { text-align: center; padding: 38px 10px; }
-.activity-sources { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: var(--muted); font-size: 13px; }
-.activity-sources a { min-height: 24px; text-decoration: underline; text-underline-offset: 3px; }
+.log-demo { margin-inline-start: 1rem; color: var(--green); text-decoration: underline; }
 .activity-feed { max-height: 55vh; overflow-y: auto; scrollbar-color: #484f59 var(--panel); }
 .activity-feed li {
   display: grid;
-  grid-template-columns: 10rem 7.5rem minmax(7rem, 1fr) minmax(0, 3fr);
+  grid-template-columns: 1fr 1fr 1fr 1.6fr;
   gap: 12px;
-  align-items: baseline;
-  padding: 11px 4px;
+  align-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: 11px 12px;
   font-size: 13px;
 }
 .activity-feed li + li { border-top: 1px solid var(--line); }
-.activity-feed li:hover { background: #1b1f25; }
+.activity-feed li:hover { background: #52edc51c; box-shadow: inset 3px 0 #52edc5; }
+.activity-feed span { justify-content: center; }
 .activity-feed time, .activity-feed span { font-size: 12px; color: var(--muted); }
 .activity-feed .activity-warn { color: #ffd28a; }
 .activity-feed .activity-error { color: #ffa59a; }
 .activity-feed code { white-space: pre-wrap; }
 @container (max-width: 670px) {
-  .activity-feed li { grid-template-columns: 1fr auto; gap: 5px; }
+  .activity-feed li { grid-template-columns: 1fr 1fr; gap: 5px; }
   .activity-feed :is(div, code) { grid-column: 1 / -1; }
   .activity-feed small { display: inline; margin-left: 8px; }
   .activity-options :is(button, label) { padding-inline: 7px; }
