@@ -80,7 +80,9 @@ function Trend({ server, history, account, metric, start, end, stamp, tick }: {
         <Tooltip labelFormatter={at => stamp.format(Number(at))} cursor={{ stroke: 'var(--muted)' }}
           contentStyle={{ background: 'var(--panel)', borderColor: 'var(--line)', borderRadius: 8 }} />
         <Line dataKey="value" name={metrics[metric]} unit={reviews ? ' tugas' : '%'} stroke="var(--green)"
-          strokeWidth={2} connectNulls={false} isAnimationActive={false} dot={points.length < 100 ? { r: 2 } : false} />
+          type="basis" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
+          dot={false} activeDot={{ r: 4, fill: 'var(--green)', stroke: 'var(--panel)', strokeWidth: 2 }}
+          connectNulls={false} isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>}
     <figcaption>{count ? <><strong>{summary}</strong> dari {number.format(count)} sampel.
