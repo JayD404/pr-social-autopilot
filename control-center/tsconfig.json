@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["server", "shared", "src", "tests", "e2e", "*.config.ts"]
+  "include": ["server", "shared", "src", "tests", "e2e", "scripts/clerk-preview.ts", "*.config.ts"]
 }

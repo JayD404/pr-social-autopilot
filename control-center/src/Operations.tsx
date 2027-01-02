@@ -171,7 +171,7 @@ export default function Operations({ data }: { data: Snapshot }) {
       <button className="btn" type="button" onClick={() => setRefresh(v => v + 1)}><RefreshCw size={15} aria-hidden />Perbarui laporan</button>
     </div>
     {failed ? <p role="status">Laporan tidak tersedia. Pilih Perbarui laporan untuk mencoba lagi.</p> : !report ? <p>Memuat laporan…</p> : <>
-      <SystemHealth system={report.system} zone={timezone} />
+      {report.system && <SystemHealth system={report.system} zone={timezone} />}
       {target && <>
         <div className="ops-line ops-history">
           <h3><Activity size={18} aria-hidden />Riwayat VM</h3>

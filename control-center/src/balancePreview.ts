@@ -4,7 +4,8 @@ import { assess, balanceSettingsSchema as preferences, dollars, reading, transit
 import { mutate } from './api.ts'
 import type { Alert, Snapshot } from '../shared/telemetry.ts'
 
-const key = 'panel-saldo-simulation-v1'
+import {useMember} from './member.ts'
+import {authorize} from '../shared/access.ts'
 export { preferences }
 const store = z.object({
   settings: preferences,
@@ -15,7 +16,7 @@ type Store = z.infer<typeof store>
 type Account = Snapshot['accounts'][number]
 const empty: Store = { settings: {limit:'', overrides:{}, minutes:30, enabled:false}, readings:{}, above:{}, alerts:[] }
 const demo = location.host === '127.0.0.1:3107'
-function load(): Store {
+function load(key:string): Store {
   if (!demo) return empty
   try { return store.parse(JSON.parse(localStorage.getItem(key) ?? 'null')) } catch { return empty }
 }
@@ -51,11 +52,14 @@ function update(state: Store, accounts: Account[], now: number, previous?: Store
 }
 
 export function useBalancePreview(data?: Snapshot) {
-  const [state, setState] = useState(load)
+  const member=useMember()
+  const key='panel-saldo-simulation-v1:'+member.id
+  const allowed=authorize(member,'GET','/saldo')
+  const [state, setState] = useState(()=>allowed?load(key):empty)
   const [now, setNow] = useState(Date.now)
   const [error, setError] = useState(false)
-  const accounts = data?.accounts ?? []
-  const initial = demo && !Object.keys(state.readings).length && accounts.length > 0
+  const accounts = allowed ? data?.accounts ?? [] : []
+  const initial = allowed && demo && !Object.keys(state.readings).length && accounts.length > 0
   const current = initial ? {...state, readings:example(accounts, now).readings} : state
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000)
@@ -63,7 +67,7 @@ export function useBalancePreview(data?: Snapshot) {
   }, [])
   useEffect(() => {
     if (initial) setState(current)
-    else if (demo && data) {
+    else if (allowed && demo && data) {
       try { localStorage.setItem(key, JSON.stringify(state)); setError(false) } catch { setError(true) }
     }
   }, [state, initial, !!data])

@@ -4,7 +4,7 @@ import './widgets.css'
 
 type Widgets = Record<string, { title: string; content: ReactNode }>
 type Slot = { id: string; visible: boolean; width: 'full' | 'half' }
-const storageKey = 'panel-layout-v1'
+import {useMember} from './member.ts'
 
 function defaults(ids: string[]): Slot[] {
   return ids.map(id => ({
@@ -27,7 +27,7 @@ function normalize(value: unknown, ids: string[]): Slot[] {
   return slots.some(slot => slot.visible) ? slots : defaults(ids)
 }
 
-function restore(ids: string[]) {
+function restore(ids: string[],storageKey:string) {
   try {
     return normalize(JSON.parse(localStorage.getItem(storageKey) ?? 'null'), ids)
   } catch {
@@ -37,7 +37,8 @@ function restore(ids: string[]) {
 
 export default function WidgetLayout({ widgets }: { widgets: Widgets }) {
   const ids = Object.keys(widgets)
-  const [saved, setSaved] = useState(() => restore(ids))
+  const storageKey='panel-layout-v1:'+useMember().id
+  const [saved, setSaved] = useState(() => restore(ids,storageKey))
   const slots = normalize(saved, ids)
   const visibleCount = slots.filter(slot => slot.visible).length
   const [editing, setEditing] = useState(false)

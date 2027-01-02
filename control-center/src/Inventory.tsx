@@ -5,6 +5,8 @@ import type { Snapshot } from '../shared/telemetry.ts'
 import { mutate } from './api.ts'
 import './forms.css'
 import { AccountBalance } from './Balances.tsx'
+import {useMember} from './member.ts'
+import {authorize} from '../shared/access.ts'
 
 type Close = { close: () => void }
 
@@ -154,6 +156,7 @@ function Remove({ item, close }: Close & { item: Account | Server }) {
 }
 
 export function ServerRows({ data, compact = false }: { data: Snapshot; compact?: boolean }) {
+  const edit=useMember().role!=='viewer'
   const [choice, choose] = useState<{ action: 'edit' | 'remove' | 'pause' | 'rollback' | 'poll'; server: Server }>()
   const close = () => choose(undefined)
   const actions = { pause: 'Jeda', rollback: 'Pulihkan konfigurasi', poll: choice?.server.paused ? 'Mulai pemantauan' : 'Cek sekarang' }
@@ -165,9 +168,9 @@ export function ServerRows({ data, compact = false }: { data: Snapshot; compact?
       const ssh = health?.connected == null ? 'Belum diketahui' : !health.connected ? 'Gagal' : health.stale ? 'Data lama' : 'Terhubung'
       return <div className="cc-item" key={id}>
         <div className="cc-identity"><ServerIcon size={18} /><div><strong>{label}</strong>
-          <p className="cc-hint">{kinds[kind]} · {alias || 'Alias SSH belum diatur'}</p></div></div>
+          <p className="cc-hint">{kinds[kind]}{edit && ` · ${alias || 'Alias SSH belum diatur'}`}</p></div></div>
         <div>{paused ? 'Dijeda' : 'Terjadwal'} · {interval} detik<p className="cc-hint">SSH: {ssh}</p></div>
-        <div className="cc-actions">
+        {edit && <div className="cc-actions">
           {!compact && <button className="btn" disabled={!alias} aria-label={`${paused?'Mulai pemantauan':'Cek sekarang'} ${label}`} onClick={() => choose({ action: 'poll', server })}><Radio size={15} />{paused?'Mulai pemantauan':'Cek sekarang'}</button>}
           {!paused && <button className="btn" aria-label={`Jeda ${label}`} onClick={() => choose({ action: 'pause', server })}><Pause size={15} />Jeda</button>}
           <button className="btn" aria-label={`Edit server ${label}`} onClick={() => choose({ action: 'edit', server })}><Pencil size={15} />Edit</button>
@@ -175,8 +178,8 @@ export function ServerRows({ data, compact = false }: { data: Snapshot; compact?
             <button className="btn" title={actions.rollback} aria-label={`${actions.rollback} ${label}`} onClick={() => choose({ action: 'rollback', server })}><RotateCcw size={15} /></button>
             <button className="btn" disabled={!!count} aria-label={`Hapus server ${label}`} onClick={() => choose({ action: 'remove', server })}><Trash2 size={15} /></button>
           </>}
-        </div>
-        {!compact && count > 0 && <p className="cc-hint cc-wide">Digunakan oleh {count} akun. Ubah pemetaan sebelum menghapus server.</p>}
+        </div>}
+        {edit && !compact && count > 0 && <p className="cc-hint cc-wide">Digunakan oleh {count} akun. Ubah pemetaan sebelum menghapus server.</p>}
       </div>
     })}
     {!data.servers.length && <p className="cc-empty">Belum ada server.</p>}
@@ -193,6 +196,8 @@ export function ServerRows({ data, compact = false }: { data: Snapshot; compact?
 }
 
 export default function Inventory({ data, mode }: { data: Snapshot; mode: 'accounts' | 'servers' }) {
+  const member=useMember()
+  const editable=member.role!=='viewer'
   const [query, search] = useState('')
   const [adding, add] = useState(false)
   const [editing, edit] = useState<Account>()
@@ -205,18 +210,18 @@ export default function Inventory({ data, mode }: { data: Snapshot; mode: 'accou
     <div className="cc-row">
       {accounts ? <search className="cc-search"><Search size={16} /><input type="search" aria-label="Cari akun" placeholder="Cari akun, profil, atau server" value={query} onChange={e => search(e.target.value)} /></search>
         : <p className="cc-hint">Pemantauan melalui SSH hanya membaca data VM.</p>}
-      <button className="btn primary" disabled={accounts && !data.servers.length} onClick={() => add(true)}><Plus size={16} />Tambah {accounts ? 'akun' : 'server'}</button>
+      {editable&&<button className="btn primary" disabled={accounts && !data.servers.length} onClick={() => add(true)}><Plus size={16} />Tambah {accounts ? 'akun' : 'server'}</button>}
     </div>
     <div className={`inventoryCards ${accounts ? 'accountCards' : 'serverCards'}`}>
       {!accounts ? <ServerRows data={data} /> : filtered.length ? filtered.map(a => <div className="cc-item cc-account" key={a.id}>
         <div className="cc-identity"><span aria-hidden className={`avatar tone${data.accounts.indexOf(a)%3}`}>{a.alias.slice(0,2).toUpperCase()}</span><div><strong>{a.alias}</strong><p className="cc-hint">{a.username && `@${a.username}`}</p></div></div>
-        <div>{labels.get(a.serverId) || '—'}<p className="cc-hint">Profil: {a.profile || '—'}</p></div>
-        <div>{a.email || 'Tanpa email'}<p className="cc-hint">Dibuat: {a.createdDate || '—'}</p></div>
+        <div>{labels.get(a.serverId) || '—'}{editable&&<p className="cc-hint">Profil: {a.profile || '—'}</p>}</div>
+        {editable&&<><div>{a.email || 'Tanpa email'}<p className="cc-hint">Dibuat: {a.createdDate || '—'}</p></div>
         <div className="cc-actions">
           <button className="btn" aria-label={`Edit akun ${a.alias}`} onClick={() => edit(a)}><Pencil size={15} />Edit</button>
           <button className="btn" aria-label={`Hapus akun ${a.alias}`} onClick={() => remove(a)}><Trash2 size={15} /></button>
-        </div>
-        <AccountBalance id={a.id}/>
+        </div></>}
+        {authorize(member,'GET','/saldo')&&<AccountBalance id={a.id}/>}
         {a.notes && <p className="cc-hint cc-wide">{a.notes}</p>}
       </div>) : <p className="cc-empty">{!data.servers.length ? 'Tambahkan server terlebih dahulu.' : query ? 'Tidak ada akun yang cocok.' : 'Belum ada akun.'}</p>}
     </div>

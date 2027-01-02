@@ -3,10 +3,11 @@ import express from 'express'
 import { createApp } from '../server/http.ts'
 import { createMonitor } from '../server/monitor.ts'
 import { openStore } from '../server/store.ts'
+import { fixtureAccess } from '../tests/fixtureAccess.ts'
 
-const port = 3107
+const port = 3117
 const host = '127.0.0.1'
-const dist = fileURLToPath(new URL('../dist-test/', import.meta.url))
+const dist = fileURLToPath(new URL('../dist-fixture/', import.meta.url))
 process.env.CONTROL_CENTER_ALIASES = ''
 let sshCalls = 0
 
@@ -16,9 +17,15 @@ function fixture() {
     sshCalls++
     throw new Error('SSH dilarang selama pengujian')
   })
+  const auth=fixtureAccess()
+  const primary=auth.session
+  auth.session=async req=>req.get('X-Fixture-Viewer')==='1'
+    ? {id:'user_viewer',email:'viewer@example.org',name:'Pengamat',expires:Date.now()+60000}
+    : primary(req)
   return {
-    app: createApp(store, monitor, port, dist),
+    app: createApp(store, monitor, auth, port, dist),
     close() {
+      auth.ids.close()
       monitor.close()
       store.close()
     },

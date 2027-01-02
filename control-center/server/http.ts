@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { pagePaths } from '../shared/pages.ts'
+import { protect, type Auth } from './access.ts'
+import { monitoring, viewerServers } from './viewer.ts'
 import { operationsReport } from './observations.ts'
 import { notificationRouter } from './notifications.ts'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +38,7 @@ function reject(res: Response, status: number, code: string, message: string) {
 export function createApp(
   store: Store,
   monitor: Monitor,
+  auth: Auth,
   port = 3000,
   dist = fileURLToPath(new URL('../dist/', import.meta.url)),
 ): Express {
@@ -49,7 +52,7 @@ export function createApp(
   let preview: { ticket: string; digest: string; expires: number } | undefined
   app.disable('x-powered-by')
   app.disable('etag')
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     res.set({
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -57,33 +60,61 @@ export function createApp(
       'Cross-Origin-Resource-Policy': 'same-origin',
     })
     const { host, origin } = req.headers
+    const {edge}=auth
     const mutation = !['GET', 'HEAD'].includes(req.method)
     if (
       !host ||
-      !hosts.has(host) ||
-      (origin !== undefined && origin !== `http://${host}`) ||
+      !(edge ? host===edge.host : port===0 ? host===`127.0.0.1:${req.socket.localPort}` : hosts.has(host)) ||
+      (origin !== undefined && origin !== (edge?.origin??`http://${host}`)) ||
       (mutation && (!origin || req.get('X-CSRF-Token') !== csrf))
     ) {
       return reject(res, 403, 'FORBIDDEN', 'Permintaan ditolak. Muat ulang halaman lokal.')
     }
+    if(edge){
+      try {
+        const assertion=req.get('Cf-Access-Jwt-Assertion')
+        if(!assertion)throw Error()
+        res.locals.access=await edge.verify(assertion)
+      }catch{return reject(res,403,'FORBIDDEN','Login Cloudflare Access diperlukan.')}
+      req.headers['x-forwarded-host']=edge.host
+      req.headers['x-forwarded-proto']='https'
+    }
     next()
   })
   app.use('/api', express.json({ limit: '1mb' }))
-  app.get('/api/operations', (_req, res) => res.json(operationsReport(store.db, monitor.snapshot(),
-    port === 3000 ? process.env.CONTROL_CENTER_HEALTH_FILE : undefined)))
+  protect(app,auth,dist)
+  app.get('/api/operations', (_req, res) => {
+    const snapshot=monitor.snapshot()
+    const primary=res.locals.member.role==='primary'
+    const report=operationsReport(store.db,snapshot,port===3000 && primary ? process.env.CONTROL_CENTER_HEALTH_FILE : undefined)
+    if(primary)return res.json(report)
+    const servers=Object.fromEntries([...viewerServers(snapshot)].map(([key,id])=>[id,report.servers[key]]))
+    res.json({at:report.at,servers})
+  })
   app.use('/api/notifications', notificationRouter(store, monitor,
     port === 3000 && process.env.PANEL_NOTIFICATIONS === '1'))
   app.use('/api/finance', financeRouter(store, ledger, notifyFinance))
   app.use('/api/finance', backupRouter(store, monitor, notifyFinance))
-  app.get('/api/snapshot', (_req, res) => res.json({ ...monitor.snapshot(), csrf }))
+  app.get('/api/snapshot', (_req, res) => {
+    const snapshot=monitor.snapshot()
+    res.json(res.locals.member.role==='primary'?{...snapshot,csrf}:monitoring(snapshot))
+  })
   app.get('/api/backup', (_req, res) => res.attachment('control-center.json').json(store.backup()))
   app.get('/api/events', (req, res) => {
     res.type('text/event-stream')
     if (req.method === 'HEAD') return res.end()
+    const deadline=Math.min(res.locals.expires,Date.now()+60000)
+    const expire=setTimeout(()=>res.end('event: renew\ndata: {}\n\n'),Math.max(0,deadline-Date.now()))
+    const unwatch=auth.ids.watch(res.locals.member.id,()=>res.end())
+    function valid(){
+      if(res.writableEnded||res.destroyed)return false
+      if(Date.now()<deadline && JSON.stringify(auth.ids.member(res.locals.member.id))===JSON.stringify(res.locals.member))return true
+      res.end();return false
+    }
     // A slow tab only needs the latest snapshot once its socket drains.
     let pending = false
     function send() {
-      if (res.destroyed || pending) return
+      if (!valid() || pending) return
       if (res.writableNeedDrain) {
         pending = true
         res.once('drain', () => {
@@ -92,12 +123,13 @@ export function createApp(
         })
         return
       }
-      res.write(`data: ${JSON.stringify(monitor.snapshot())}\n\n`)
+      const snapshot=monitor.snapshot()
+      res.write(`data: ${JSON.stringify(res.locals.member.role==='primary'?snapshot:monitoring(snapshot))}\n\n`)
     }
     send()
     let queued = false
     function sendFinance() {
-      if (queued || res.destroyed) return
+      if (queued || !valid() || res.locals.member.role==='viewer') return
       if (res.writableNeedDrain) {
         queued = true
         res.once('drain', () => {
@@ -111,10 +143,12 @@ export function createApp(
     streams.add(send)
     const unsubscribe = monitor.subscribe(send)
     const heartbeat = setInterval(() => {
-      if (!res.writableNeedDrain) res.write(': heartbeat\n\n')
+      if (valid() && !res.writableNeedDrain) res.write(': heartbeat\n\n')
     }, 15_000)
     res.once('close', () => {
       clearInterval(heartbeat)
+      clearTimeout(expire)
+      unwatch()
       streams.delete(send)
       financeStreams.delete(sendFinance)
       unsubscribe()

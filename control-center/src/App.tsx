@@ -27,6 +27,10 @@ import Skeleton from './Skeleton.tsx'
 import './motion.css'
 import './finish.css'
 import { pagePaths } from '../shared/pages.ts'
+import {authorize} from '../shared/access.ts'
+import {useMember} from './member.ts'
+import Directory from './Users.tsx'
+import {UserCog} from 'lucide-react'
 
 const Activity = lazy(() => import('./Activity.tsx'))
 const Cash = lazy(() => import('./Cash.tsx'))
@@ -42,6 +46,7 @@ const pages = {
   reports: ['Laporan', ChartNoAxesCombined],
   alerts: ['Peringatan', Bell],
   settings: ['Pengaturan', Settings2],
+  users: ['Pengguna',UserCog],
 } as const
 type Page = keyof typeof pagePaths
 const pageKeys = Object.keys(pagePaths) as Page[]
@@ -60,10 +65,13 @@ function route() {
   }
 }
 
-export default function App() {
+export default function App({profile}:{profile?:React.ReactNode}) {
+  const member=useMember()
+  const allowed=(key:Page)=>authorize(member,'GET',pagePaths[key])
+  const motionKey=`panel-motion:${member.id}`
   const [{ page, query }, setRoute] = useState(route)
   const [menu, setMenu] = useState(false)
-  const [motion, setMotion] = useState(() => localStorage.getItem('panel-motion') !== 'off')
+  const [motion, setMotion] = useState(() => localStorage.getItem(motionKey) !== 'off')
   const content = useRef<HTMLElement>(null)
   useEffect(() => {
     const main = content.current
@@ -150,7 +158,7 @@ export default function App() {
             {menu ? <X /> : <Menu />}
           </button>
           <nav aria-label="Utama" className={menu ? 'expanded' : ''}>
-            {(Object.keys(pages) as Page[]).map(key => {
+            {pageKeys.filter(allowed).map(key => {
               const [label, Icon] = pages[key]
               return <a key={key} href={pagePaths[key]} aria-current={key === page ? 'page' : undefined}
                 onClick={() => setMenu(false)} title={label} aria-label={key === 'alerts' ? `Peringatan: ${unread} belum dibaca` : label}>
@@ -161,19 +169,20 @@ export default function App() {
           </nav>
           <span className={connected ? 'linkState online' : 'linkState'}>
             <Radio size={15} />
-            {connected ? (local ? 'Lokal terhubung' : 'Panel terhubung') : 'Menghubungkan…'}
+            {connected ? (member.role==='viewer'?'Viewer · hanya baca':local ? 'Lokal terhubung' : 'Panel terhubung') : 'Menghubungkan…'}
           </span>
           <button className="motionSwitch" title={motion ? 'Jeda animasi' : 'Aktifkan animasi'}
             aria-label={motion ? 'Jeda animasi' : 'Aktifkan animasi'} onClick={() => {
-              localStorage.setItem('panel-motion', motion ? 'off' : 'on')
+              localStorage.setItem(motionKey, motion ? 'off' : 'on')
               setMotion(!motion)
             }}>
             {motion ? <Pause size={15}/> : <Play size={15}/>}
           </button>
+          {profile}
         </div>
       </header>
         <main ref={content} data-page={page}>
-          {!data ? (
+          {!allowed(page) ? <p role="alert">Akses halaman ini tidak diberikan. <a href="/">Kembali ke Ringkasan</a></p> : !data ? (
             <Skeleton label="Menghubungkan ke panel…" count={3} />
           ) : (
             <BalanceContext.Provider value={balances}>
@@ -183,7 +192,8 @@ export default function App() {
                 </p>
               )}
               {page !== 'overview' && <h1 key={`title:${page}`}><span className="pageHue">{pages[page][0]}</span></h1>}
-              {page === 'overview' && <Overview data={data}><BalanceSummary zone={data.preferences.timezone} /></Overview>}
+              {page === 'overview' && <Overview data={data}>{allowed('saldo') && <BalanceSummary zone={data.preferences.timezone} />}</Overview>}
+              {page === 'users' && <Directory/>}
               {(page === 'withdrawals' || page === 'reports') && <Suspense fallback={<Skeleton label="Memuat catatan…" />}>
                 <Cash key={page} zone={data.preferences.timezone} report={page==='reports'}/>
               </Suspense>}

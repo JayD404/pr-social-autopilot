@@ -16,7 +16,9 @@ function download(rows:string[][],name:string){
 const statuses=withdrawal.shape.status.options
 const mask=(r:WD)=>r.suffix?`••••${r.suffix}`:'—'
 const recent=(a:Entry,b:Entry)=>b.date.localeCompare(a.date)
+import {useMember} from './member.ts'
 export default function Cash({zone,report}:{zone:string;report:boolean}) {
+  const viewer=useMember().role==='viewer'
   const {rows,total}=useBalances()
   const {data,sample,today}=useCash(zone)
   const [from,setFrom]=useState(shift(today,-29)),[to,setTo]=useState(today)
@@ -62,18 +64,18 @@ export default function Cash({zone,report}:{zone:string;report:boolean}) {
         <label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Semua status</option>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
         <label>Metode<select value={method} onChange={e=>setMethod(e.target.value)}><option value="">Semua metode</option>{[...new Set(data.withdrawals.map(r=>r.method))].map(s=><option key={s}>{s}</option>)}</select></label>
       </>}
-      <button className="btn" onClick={exportData} disabled={!(report?chart.length:list.length)}><Download size={16}/>Ekspor CSV</button>
+      {!viewer&&<button className="btn" onClick={exportData} disabled={!(report?chart.length:list.length)}><Download size={16}/>Ekspor CSV</button>}
     </div>
     {!valid?<p role="alert">Lengkapi tanggal dan pastikan tanggal mulai tidak melewati tanggal akhir.</p>:<>
       <div className="balStats">{stats.map(([title,value,Icon,caption])=><div key={title}><span><Icon/>{title}</span><strong className={report&&title==='Hasil kas'&&net<0?'cashLoss':''}>{value}</strong><small>{caption}</small></div>)}</div>
       {report?<>
         <CashReport chart={chart} paid={paid} weekly={interval==='week'} hasCosts={costs.length>0}/>
-        <section className="panel balPanel cashExpenses"><div className="balHead"><h2><Receipt/>Biaya operasional</h2><span>USD · {zone}</span></div>
+        {!viewer&&<section className="panel balPanel cashExpenses"><div className="balHead"><h2><Receipt/>Biaya operasional</h2><span>USD · {zone}</span></div>
           {costs.map(r=><div className="cashRow" key={r.id}><span>{r.name}<small>{r.category} · {r.date}</small></span>
             <small>{r.monthly?`Bulanan · berikutnya ${nextMonth(r.date)}`:'Sekali bayar'}</small><b>{usd(sum([r]))}</b></div>)}
           {!costs.length&&<p>Belum ada biaya tercatat untuk periode ini.</p>}
           <small>Biaya bulanan hanya dihitung saat pembayaran dicatat. Jadwal berikutnya bukan bukti pembayaran.</small>
-        </section>
+        </section>}
       </>:<section className="panel balPanel"><div className="balHead"><h2 id="wd-title"><ArrowDownToLine/>Riwayat penarikan <span>{list.length}</span></h2><label className="cashSearch"><Search size={16}/><input type="search" aria-label="Cari referensi" placeholder="Cari referensi" value={search} onChange={e=>setSearch(e.target.value)}/></label></div>
         <table className="balTable cashTable" aria-labelledby="wd-title"><thead><tr>{['Tanggal','Akun','Referensi','Metode','Tujuan','Nominal','Status'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{list.map(r=><tr key={r.id} onClick={()=>open(r)}><td><button aria-label={`Detail ${r.ref}`} aria-haspopup="dialog">{r.date}</button></td>

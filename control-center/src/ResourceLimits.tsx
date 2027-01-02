@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defaults, type Limits } from '../shared/resources.ts'
 
-const key = 'panel-gauges-v1'
+import {useMember} from './member.ts'
 const names = Object.keys(defaults) as (keyof Limits)[]
 function valid(limits: Limits) {
   return names.every(name => {
@@ -10,7 +10,7 @@ function valid(limits: Limits) {
       pair[0] >= 0 && pair[0] < pair[1] && pair[1] <= 100
   })
 }
-export function readLimits(): Limits {
+export function readLimits(key:string): Limits {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (valid(saved)) return saved
@@ -18,7 +18,8 @@ export function readLimits(): Limits {
   return defaults
 }
 export default function ResourceLimits() {
-  const [limits,setLimits] = useState(readLimits)
+  const key='panel-gauges-v1:'+useMember().id
+  const [limits,setLimits] = useState(()=>readLimits(key))
   const [status,setStatus] = useState('')
   return <form className="panel cc-section cc-stack" onSubmit={e => {
     e.preventDefault()

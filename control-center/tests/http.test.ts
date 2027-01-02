@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest'
 import type { Monitor } from '../shared/telemetry.ts'
 import { createApp } from '../server/http.ts'
 import { openStore } from '../server/store.ts'
+import { fixtureAccess } from './fixtureAccess.ts'
 
 const host = '127.0.0.1:3000'
 async function fixture(cleanup: (fn: () => void) => void) {
@@ -27,11 +28,13 @@ async function fixture(cleanup: (fn: () => void) => void) {
     rollback: vi.fn(),
     ack: vi.fn(),
   }
-  const server = createApp(store, monitor).listen(0, '127.0.0.1')
+  const auth=fixtureAccess()
+  const server = createApp(store, monitor, auth).listen(0, '127.0.0.1')
   cleanup(() => {
     server.close()
     server.closeAllConnections()
     store.close()
+    auth.ids.close()
   })
   await once(server, 'listening')
   const address = server.address()
@@ -73,8 +76,24 @@ async function fixture(cleanup: (fn: () => void) => void) {
   const snapshot = await api('/api/snapshot')
   csrf = snapshot.data.csrf
   expect(csrf).toBeTruthy()
-  return { store, monitor, listeners, snapshot, api, send }
+  return { store, monitor, listeners, snapshot, api, send, auth }
 }
+
+test('production gate requires Access before Clerk and matching identities',async({onTestFinished})=>{
+  const {api,auth}=await fixture(onTestFinished)
+  const host='panel.example.org',origin=`https://${host}`
+  auth.edge={host,origin,async verify(assertion){
+    if(assertion==='invalid')throw Error()
+    return {email:assertion==='match'?'owner@example.org':'other@example.org',expires:Date.now()+30000}
+  }}
+  expect((await api('/api/me')).status).toBe(403)
+  expect((await api('/api/auth-config',undefined,{host,origin})).status).toBe(403)
+  for(const assertion of ['invalid','mismatch','match']){
+    const headers={host,origin,'Cf-Access-Jwt-Assertion':assertion}
+    expect((await api('/api/me',undefined,headers)).status).toBe(assertion==='match'?200:403)
+    expect((await api('/api/me',undefined,{...headers,origin:'https://other.example.org'})).status).toBe(403)
+  }
+})
 
 test('restricts host, origin and mutations; keeps private files and oversized imports out', async ({
   onTestFinished,

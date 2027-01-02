@@ -18,6 +18,7 @@ import WidgetLayout from './WidgetLayout.tsx'
 import Operations from './Operations.tsx'
 import { duration, severity, swapPercent } from '../shared/resources.ts'
 import { readLimits } from './ResourceLimits.tsx'
+import {useMember} from './member.ts'
 const capacity = (bytes:number) => bytes < 1024 ** 3
   ? `${Math.round(bytes / 1024 ** 2)} MiB`
   : `${(bytes / 1024 ** 3).toLocaleString('id-ID',{maximumFractionDigits:2})} GiB`
@@ -57,10 +58,12 @@ export default function Overview({ data,children }: { data: Snapshot; children?:
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const active = servers.filter((s) => !s.paused && s.alias)
+  const member=useMember()
+  const viewer=member.role==='viewer'
+  const active = servers.filter((s) => !s.paused && (viewer || s.alias))
   const sync = Math.max(0, ...servers.map((s) => health[s.id]?.lastSuccess ?? 0))
   const unread = data.alerts.filter((a) => !a.read)
-  const [limits] = useState(readLimits)
+  const [limits] = useState(()=>readLimits('panel-gauges-v1:'+member.id))
   async function refresh(wake: boolean) {
     if (!wake && active.some((s) => s.kind === 'instabox')) {
       dialog.current?.showModal()
@@ -92,7 +95,7 @@ export default function Overview({ data,children }: { data: Snapshot; children?:
               : 'Inventaris lokal · Belum ada sinkronisasi VM'}
           </p>
         </div>
-        {active.length ? (
+        {member.role==='viewer'?null:active.length ? (
           <button className="btn" disabled={busy} onClick={() => void refresh(false)}>
             <RefreshCw size={15} />
             {busy ? 'Memperbarui…' : 'Refresh status server'}
@@ -140,12 +143,12 @@ export default function Overview({ data,children }: { data: Snapshot; children?:
           Status akun <span>{accounts.length}</span>
         </h2>
         <a href="/accounts">
-          Kelola akun <ArrowUpRight size={15} />
+          {viewer?'Lihat akun':'Kelola akun'} <ArrowUpRight size={15} />
         </a>
       </div>
         {!accounts.length && (
           <div className="blank">
-            <a href="/accounts">Tambahkan akun pertama</a>
+            {viewer?'Belum ada akun.':<a href="/accounts">Tambahkan akun pertama</a>}
           </div>
         )}
         {accounts.map((a, i) => {
@@ -179,7 +182,7 @@ export default function Overview({ data,children }: { data: Snapshot; children?:
               </span>
               <ChevronRight size={16} />
               <div className="accountInfo">
-                <small>{a.username ? '@' + a.username.replace(/^@/, '') : 'Tanpa username'}</small>
+                {!viewer&&<small>{a.username ? '@' + a.username.replace(/^@/, '') : 'Tanpa username'}</small>}
                 <small>{p?.lastActivity ? `Aktivitas ${dateLabel(p.lastActivity, preferences.timezone)}` : 'Aktivitas belum tercatat'}</small>
                 {p?.reason && <small>{p.reason}</small>}
                 {condition && <small className="attention">{condition.message} · {dateLabel(condition.at, preferences.timezone)}</small>}
@@ -190,14 +193,14 @@ export default function Overview({ data,children }: { data: Snapshot; children?:
           )
         })}
       </section> },
-      finance: {title:'Saldo PR.SOCIAL', content:children},
+      ...(children && {finance: {title:'Saldo PR.SOCIAL', content:children}}),
       servers: {title:'Kesehatan server', content:<>
       <div className="groupTitle">
         <h2>
           Kesehatan server <span>{servers.length}</span>
         </h2>
         <a href="/servers">
-          Kelola server <ArrowUpRight size={15} />
+          {viewer?'Lihat server':'Kelola server'} <ArrowUpRight size={15} />
         </a>
       </div>
       <div className="fleet">
@@ -271,7 +274,7 @@ export default function Overview({ data,children }: { data: Snapshot; children?:
               {(h?.error || s.paused || h?.stale) && (
                 <small className="vmNote">
                   {h?.error ||
-                    (!s.alias ? 'Atur alias SSH untuk mulai memantau.' : 'Data tidak diperbarui.')}
+                    (!viewer && !s.alias ? 'Atur alias SSH untuk mulai memantau.' : 'Data tidak diperbarui.')}
                   {h?.stale && ' Data lama.'}
                 </small>
               )}

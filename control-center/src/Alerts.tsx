@@ -24,7 +24,9 @@ export function alertLink(alert: Alert) {
     })
   )
 }
+import {useMember} from './member.ts'
 export default function Alerts({ data }: { data: Snapshot }) {
+  const {role}=useMember()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const balances = useBalances()
@@ -48,15 +50,15 @@ export default function Alerts({ data }: { data: Snapshot }) {
   }
   return (
     <div className="notificationPage">
-      <NotificationCenter data={data} />
+      {role==='primary'&&<NotificationCenter data={data} />}
       <section className="panel alertCard">
         <div className="notificationHead">
           <h2>
             Riwayat <small>{unread} belum dibaca</small>
           </h2>
-          <button className="btn" disabled={!unread || pending} onClick={() => markRead()}>
+          {role!=='viewer'&&<button className="btn" disabled={!unread || pending} onClick={() => markRead()}>
             Tandai semua dibaca
-          </button>
+          </button>}
         </div>
         {error && <p role="alert">{error}</p>}
         {!alerts.length && (
@@ -79,7 +81,7 @@ export default function Alerts({ data }: { data: Snapshot }) {
               </a>
               {a.read ? (
                 <small>Dibaca</small>
-              ) : (
+              ) : role==='viewer'?<small>Belum dibaca</small>:(
                 <button className="btn" disabled={pending} onClick={() => markRead(a.id)}>
                   <Check size={15} />
                   Tandai dibaca

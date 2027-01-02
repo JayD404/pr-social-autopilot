@@ -12,17 +12,21 @@ const normalize = (value: string) => value.trim().replace(',', '.')
 function Badge({row}: {row: Row}) {
   return <span className="balBadge" data-tone={row.ready ? 'mint' : row.issue || row.sample?.failed ? 'rose' : row.value === null ? 'amber' : 'muted'}>{row.label}</span>
 }
+import {useMember} from './member.ts'
+import {authorize} from '../shared/access.ts'
 function Stats() {
+  const owner=useMember().role==='primary'
   const {rows,total,count,ready,settings} = useBalances()
   const limits = rows.some(r=>r.limit !== null)
   return <div className="balStats">
     <div><span><Wallet />Total saldo terpantau</span><strong>{dollars(total)}</strong><small>{count} dari {rows.length} akun dengan data terkini</small></div>
-    <div><span><BadgeCheck />Siap WD</span><strong>{limits ? ready : '—'}</strong>{limits ? <small>Saldo mencapai batas</small> : <a href="/settings">Atur threshold ↗</a>}</div>
+    <div><span><BadgeCheck />Siap WD</span><strong>{limits ? ready : '—'}</strong>{limits ? <small>Saldo mencapai batas</small> : owner?<a href="/settings">Atur threshold ↗</a>:<small>Belum diatur</small>}</div>
     <div><span><Clock3 />Perlu dicek</span><strong>{rows.length-count}</strong><small>Usang atau tidak terbaca · {settings.minutes*2} mnt</small></div>
     <div><span><ShieldAlert />Status bermasalah</span><strong>{rows.filter(r=>r.issue).length}</strong><small>Suspicious / Restricted</small></div>
   </div>
 }
 export function BalanceSummary({zone}:{zone:string}) {
+  const member=useMember()
   const {demo,rows,count,total,ready} = useBalances()
   const cash=useCash(zone)
   const limits=rows.some(r=>r.limit!==null)
@@ -30,12 +34,12 @@ export function BalanceSummary({zone}:{zone:string}) {
   const tiles=[
     [Wallet,'Total saldo terpantau',dollars(total),`${count} dari ${rows.length} akun dengan data terkini`,'/saldo'],
     [ArrowDownToLine,'Total WD Paid',cash.sample?dollars(sum(paidOnly(cash.data.withdrawals))):'—','Semua periode','/withdrawals'],
-    [BadgeCheck,'Siap WD',limits?ready:'—',limits?'Saldo mencapai batas':'Atur threshold',limits?'/saldo':'/settings'],
+    [BadgeCheck,'Siap WD',limits?ready:'—',limits?'Saldo mencapai batas':member.role==='primary'?'Atur threshold':'Belum diatur',limits||member.role!=='primary'?'/saldo':'/settings'],
     [Clock3,'Data usang',stale,'Akun dengan data lama','/saldo'],
   ] as const
   return <section className="balanceStrip">
     <div className="balHead"><h2>Saldo PR.SOCIAL</h2>{demo && <span className="balDemo">Simulasi lokal</span>}</div>
-    <div className="summaryTiles">{tiles.map(([Icon,title,value,note,href])=>
+    <div className="summaryTiles">{tiles.filter(tile=>authorize(member,'GET',tile[4])).map(([Icon,title,value,note,href])=>
       <a key={title} href={href}>
         <span><Icon size={17}/>{title}<ArrowUpRight size={16}/></span>
         <strong>{value}</strong><small>{note}</small>
@@ -104,6 +108,7 @@ function Simulator({row}:{row:Row}) {
 }
 
 export default function Balances({zone,accountId}:{zone:string;accountId?:string}) {
+  const owner=useMember().role==='primary'
   const {demo,rows,now,reset,error} = useBalances()
   const [server,setServer] = useState('')
   const [filter,setFilter] = useState('')
@@ -148,7 +153,7 @@ export default function Balances({zone,accountId}:{zone:string;accountId?:string
         <dl>{[['Status akun',detail.status],['Threshold',dollars(detail.limit)],['Saldo terbaca',detail.sample && detail.last!==null ? dateLabel(detail.sample.at,zone) : '—'],
           ['Payout',demo ? 'USDT BEP20 · 0x1234…ABCD' : 'Belum ada data']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <a href={`/logs?${new URLSearchParams({server:detail.account.serverId,account:detail.account.id,...(demo?{demo:'1'}:{})})}`}>Lihat log <ArrowUpRight size={15}/></a>
-        {demo && <Simulator key={detail.account.id} row={detail}/>}</>}
+        {owner && demo && <Simulator key={detail.account.id} row={detail}/>}</>}
     </dialog>
   </div>
 }
