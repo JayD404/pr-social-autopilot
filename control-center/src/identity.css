@@ -5,6 +5,7 @@
 }
 .entryTitle {font-size:1.3rem;font-weight:700;letter-spacing:-.04em}
 .entryTitle img {vertical-align:middle;margin-right:.65rem}
+.entryTitle nav {display:flex;flex-wrap:wrap;gap:1.2rem;margin-top:1rem;font-size:.9rem;font-weight:500;letter-spacing:normal;color:#52edc5;text-decoration:underline;text-underline-offset:.25em}
 .entryTitle h1 {font-size:clamp(2.25rem,5vw,5rem);letter-spacing:-.06em;margin:1rem 0}
 .entryTitle p,.directory p,.entryCard>p {font-weight:400;letter-spacing:normal;color:#a6b8be;font-size:.95rem;line-height:1.6}
 .entryTitle p,.directory h2 {display:flex;gap:.6rem;align-items:center}

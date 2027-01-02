@@ -12,7 +12,8 @@ function Entry({children}:{children:ReactNode}){
   return <main className="entry">
     <SignalField motion={!matchMedia('(prefers-reduced-motion: reduce)').matches}/>
     <div className="entryTitle"><img alt="" width="48" src="/favicon.svg"/>PR.SOCIAL<h1>Control Center</h1>
-      <p><LockKeyhole size={16}/> Masuk dengan Google untuk melihat monitoring</p></div>
+      <p><LockKeyhole size={16}/> Masuk dengan Google untuk melihat monitoring</p>
+      <nav aria-label="Informasi"><a href="/about">Tentang</a><a href="/privacy">Privasi</a><a href="/terms">Ketentuan</a></nav></div>
     <section className="entryCard" onPointerMove={event=>{
       const card=event.currentTarget,rect=card.getBoundingClientRect()
       card.style.setProperty('--x',`${event.clientX-rect.left}px`)

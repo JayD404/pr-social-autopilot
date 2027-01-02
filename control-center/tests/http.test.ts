@@ -87,6 +87,12 @@ test('Clerk-only retains origin checks and rejects anonymous API and realtime re
   expect((await api('/api/me',undefined,headers)).status).toBe(200)
   expect((await api('/api/me',undefined,{...headers,origin:'https://other.example.org'})).status).toBe(403)
   auth.session=async()=>null
+  for(const path of ['/about','/terms','/privacy']){
+    const response=await send(path,undefined,headers)
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-type']).toContain('text/html')
+    response.resume()
+  }
   expect((await api('/api/auth-config',undefined,headers)).status).toBe(200)
   expect((await send('/',undefined,headers)).headers.location).toBe('/login')
   for(const path of ['me','snapshot','events','users','backup'])

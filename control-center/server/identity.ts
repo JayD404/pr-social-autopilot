@@ -5,6 +5,7 @@ import type { Directory, Member, Profile } from '../shared/access.ts'
 export class Identity {
   private db: DatabaseSync
   private changes = new EventEmitter()
+  private cleanup: ReturnType<typeof setTimeout> | undefined
   readonly owner: string
 
   constructor(file:string, owner:string) {
@@ -20,8 +21,16 @@ export class Identity {
       this.db.exec(`INSERT OR IGNORE INTO profiles(id,email,blocked)
         SELECT id,email,CASE WHEN active=1 THEN 0 ELSE 1 END FROM members`)
     }
+    this.expireAudit()
   }
-  close(){this.db.close()}
+  private expireAudit(){
+    const retention=90*86400000
+    this.db.prepare('DELETE FROM audit WHERE at<=?').run(Date.now()-retention)
+    const oldest=this.db.prepare('SELECT MIN(at) AS at FROM audit').get()?.at
+    const delay=oldest==null ? 86400000 : Math.min(86400000,Math.max(1,Number(oldest)+retention-Date.now()))
+    this.cleanup=setTimeout(()=>this.expireAudit(),delay).unref()
+  }
+  close(){clearTimeout(this.cleanup);this.db.close()}
   watch(id:string,fn:()=>void){
     this.changes.on(id,fn)
     return ()=>this.changes.off(id,fn)
@@ -58,7 +67,7 @@ export class Identity {
       joined:r.joined===null?null:Number(r.joined),lastLogin:r.lastLogin===null?null:Number(r.lastLogin),
       role:r.id===this.owner?'primary' as const:'viewer' as const,blocked:r.id!==this.owner && !!r.blocked,
     }))
-    const audit=this.db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 100').all() as Directory['audit']
+    const audit=this.db.prepare('SELECT * FROM audit WHERE at>? ORDER BY rowid DESC LIMIT 100').all(Date.now()-90*86400000) as Directory['audit']
     return {users,audit}
   }
 }

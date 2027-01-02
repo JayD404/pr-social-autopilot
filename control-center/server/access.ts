@@ -4,6 +4,7 @@ import { authorize, type Profile } from '../shared/access.ts'
 import { pagePaths } from '../shared/pages.ts'
 import type { Identity } from './identity.ts'
 import type { cloudflareAccess } from './cloudflare.ts'
+import { publicPages } from './publicPages.ts'
 
 export interface Auth {
   edge?:ReturnType<typeof cloudflareAccess>
@@ -16,6 +17,7 @@ const pages:string[]=Object.values(pagePaths)
 
 export function protect(app:Express,auth:Auth,dist:string){
   const {ids}=auth
+  for(const {path,html} of publicPages)app.get(path,(_req,res)=>res.type('html').send(html))
   const limits=new Map<string,{until:number,reads:number,writes:number}>()
   let sweep=0
   app.get('/api/auth-config',(_req,res)=>res.json({publishableKey:auth.publishableKey}))
