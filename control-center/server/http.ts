@@ -71,11 +71,13 @@ export function createApp(
       return reject(res, 403, 'FORBIDDEN', 'Permintaan ditolak. Muat ulang halaman lokal.')
     }
     if(edge){
-      try {
-        const assertion=req.get('Cf-Access-Jwt-Assertion')
-        if(!assertion)throw Error()
-        res.locals.access=await edge.verify(assertion)
-      }catch{return reject(res,403,'FORBIDDEN','Login Cloudflare Access diperlukan.')}
+      if(edge.verify){
+        try {
+          const assertion=req.get('Cf-Access-Jwt-Assertion')
+          if(!assertion)throw Error()
+          res.locals.access=await edge.verify(assertion)
+        }catch{return reject(res,403,'FORBIDDEN','Login Cloudflare Access diperlukan.')}
+      }
       req.headers['x-forwarded-host']=edge.host
       req.headers['x-forwarded-proto']='https'
     }
@@ -100,9 +102,19 @@ export function createApp(
     res.json(res.locals.member.role==='primary'?{...snapshot,csrf}:monitoring(snapshot))
   })
   app.get('/api/backup', (_req, res) => res.attachment('control-center.json').json(store.backup()))
+  const connections=new Map<string,number>()
   app.get('/api/events', (req, res) => {
-    res.type('text/event-stream')
     if (req.method === 'HEAD') return res.end()
+    const {id,role}=res.locals.member
+    const count=connections.get(id)??0
+    if(count>=8 || (role==='viewer' && streams.size>=100))return res.set('Retry-After','15').sendStatus(429)
+    connections.set(id,count+1)
+    res.once('close',()=>{
+      const remaining=(connections.get(id)??1)-1
+      if(remaining)connections.set(id,remaining)
+      else connections.delete(id)
+    })
+    res.type('text/event-stream')
     const deadline=Math.min(res.locals.expires,Date.now()+60000)
     const expire=setTimeout(()=>res.end('event: renew\ndata: {}\n\n'),Math.max(0,deadline-Date.now()))
     const unwatch=auth.ids.watch(res.locals.member.id,()=>res.end())

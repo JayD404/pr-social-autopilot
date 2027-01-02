@@ -9,7 +9,8 @@ vi.mock('@clerk/express',()=>({
 }))
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();vi.resetAllMocks()})
 
-test('main server requires both Cloudflare and production credentials',()=>{
+test('production requires explicit mode, HTTPS origin and live Clerk credentials',()=>{
+  vi.stubEnv('PANEL_AUTH_MODE','cloudflare-clerk')
   vi.stubEnv('PANEL_ORIGIN','https://panel.example.org')
   vi.stubEnv('CF_ACCESS_ISSUER','https://example.cloudflareaccess.com')
   vi.stubEnv('CF_ACCESS_AUDIENCE','')
@@ -21,6 +22,18 @@ test('main server requires both Cloudflare and production credentials',()=>{
   const auth=clerkAuth(':memory:',3000)
   expect(auth.edge?.host).toBe('panel.example.org')
   auth.ids.close()
+  for(const mode of [undefined,'','none']){
+    vi.stubEnv('PANEL_AUTH_MODE',mode)
+    expect(()=>clerkAuth(':memory:',3000)).toThrow(/PANEL_AUTH_MODE/)
+  }
+  vi.stubEnv('PANEL_AUTH_MODE','clerk')
+  vi.stubEnv('CF_ACCESS_AUDIENCE','')
+  const direct=clerkAuth(':memory:',3000)
+  expect(direct.edge?.verify).toBeNull()
+  direct.ids.close()
+  vi.stubEnv('PANEL_ORIGIN','http://panel.example.org')
+  expect(()=>clerkAuth(':memory:',3000)).toThrow(/PANEL_ORIGIN/)
+  vi.stubEnv('PANEL_ORIGIN','https://panel.example.org')
   vi.stubEnv('CLERK_SECRET_KEY','sk_test_fixture')
   expect(()=>clerkAuth(':memory:',3000)).toThrow(/Clerk/)
 })

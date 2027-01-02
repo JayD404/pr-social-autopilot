@@ -16,6 +16,8 @@ const pages:string[]=Object.values(pagePaths)
 
 export function protect(app:Express,auth:Auth,dist:string){
   const {ids}=auth
+  const limits=new Map<string,{until:number,reads:number,writes:number}>()
+  let sweep=0
   app.get('/api/auth-config',(_req,res)=>res.json({publishableKey:auth.publishableKey}))
   app.get(['/login','/register'],(_req,res)=>res.sendFile('index.html',{root:dist}))
   app.use((req,res,next)=>{
@@ -27,8 +29,23 @@ export function protect(app:Express,auth:Auth,dist:string){
     if(!pages.includes(req.path)&&!req.path.startsWith('/api/')) return next()
     const session=await auth.session(req)
     if(!session || !(session.expires>Date.now())) return pages.includes(req.path)?res.redirect('/login'):res.status(401).json({message:'Silakan masuk.'})
-    if(auth.edge && (res.locals.access?.email!==session.email || !(res.locals.access.expires>Date.now())))
+    if(auth.edge?.verify && (res.locals.access?.email!==session.email || !(res.locals.access.expires>Date.now())))
       return res.status(403).json({message:'Gunakan email yang sama untuk Cloudflare dan Google.'})
+    if(auth.edge && req.path.startsWith('/api/')){
+      const now=Date.now()
+      if(now>=sweep){
+        for(const [id,item] of limits)if(item.until<=now)limits.delete(id)
+        sweep=now+60000
+      }
+      let item=limits.get(session.id)
+      if(!item || item.until<=now){
+        item={until:now+60000,reads:0,writes:0}
+        limits.set(session.id,item)
+      }
+      const read=req.method==='GET'||req.method==='HEAD'
+      if(read ? ++item.reads>300 : ++item.writes>60)
+        return res.set('Retry-After',String(Math.ceil((item.until-now)/1000))).sendStatus(429)
+    }
     const member=ids.login(session)
     if(!member)return pages.includes(req.path)?res.redirect('/login'):res.status(403).json({message:'Akses diblokir.'})
     if(!authorize(member,req.method,req.path)){

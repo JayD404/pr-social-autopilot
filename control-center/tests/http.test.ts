@@ -79,6 +79,35 @@ async function fixture(cleanup: (fn: () => void) => void) {
   return { store, monitor, listeners, snapshot, api, send, auth }
 }
 
+test('Clerk-only retains origin checks and rejects anonymous API and realtime requests',async({onTestFinished})=>{
+  const {api,auth,send}=await fixture(onTestFinished)
+  const host='panel.example.org',origin=`https://${host}`
+  auth.edge={host,origin,verify:null}
+  const headers={host,origin,'Cf-Access-Jwt-Assertion':'ignored'}
+  expect((await api('/api/me',undefined,headers)).status).toBe(200)
+  expect((await api('/api/me',undefined,{...headers,origin:'https://other.example.org'})).status).toBe(403)
+  auth.session=async()=>null
+  expect((await api('/api/auth-config',undefined,headers)).status).toBe(200)
+  expect((await send('/',undefined,headers)).headers.location).toBe('/login')
+  for(const path of ['me','snapshot','events','users','backup'])
+    expect((await api('/api/'+path,undefined,headers)).status).toBe(401)
+})
+
+test('production limits writes separately from reads and caps simultaneous streams',async({onTestFinished})=>{
+  const {api,auth,send}=await fixture(onTestFinished)
+  const host='panel.example.org',origin=`https://${host}`
+  auth.edge={host,origin,verify:null}
+  const headers={host,origin}
+  for(let i=0;i<60;i++)expect((await send('/api/users',{id:auth.ids.owner,blocked:true},headers)).statusCode).toBe(403)
+  expect((await send('/api/users',{},headers)).statusCode).toBe(429)
+  expect((await api('/api/me',undefined,headers)).status).toBe(200)
+  const streams=await Promise.all(Array.from({length:8},()=>send('/api/events',undefined,headers)))
+  try {
+    expect(streams.every(s=>s.statusCode===200)).toBe(true)
+    expect((await send('/api/events',undefined,headers)).statusCode).toBe(429)
+  }finally{for(const s of streams)s.destroy()}
+})
+
 test('production gate requires Access before Clerk and matching identities',async({onTestFinished})=>{
   const {api,auth}=await fixture(onTestFinished)
   const host='panel.example.org',origin=`https://${host}`
