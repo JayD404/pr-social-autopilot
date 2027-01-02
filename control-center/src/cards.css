@@ -33,11 +33,11 @@
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
-.inventoryCards .cc-actions .btn { font-size: 12px; background: #ffffff06; border-color: #ffffff21; }
-.inventoryCards .cc-actions .btn:first-child { color: var(--accent); }
-.inventoryCards .cc-actions .btn:last-child { margin-inline-start: auto; }
-.inventoryCards .cc-actions .btn:hover { background:#ffffff12; }
-.inventoryCards .cc-actions .btn:last-child:enabled:hover { color:#ffa69a; background:#ff7a6715; }
+.inventoryCards .cc-item > .cc-actions > .btn { font-size: 12px; background: #ffffff06; border-color: #ffffff21; }
+.inventoryCards .cc-item > .cc-actions > .btn:first-child { color: var(--accent); }
+.inventoryCards .cc-item > .cc-actions > .btn:last-child { margin-inline-start: auto; }
+.inventoryCards .cc-item > .cc-actions > .btn:enabled:hover { background:#ffffff12; }
+.inventoryCards .cc-item > .cc-actions > .btn:last-child:enabled:hover { color:#ffa69a; background:#ff7a6715; }
 .inventoryCards .cc-wide { font-size:12px; }
 .shell .cc-empty, .shell .activity-empty, .shell .blank { padding-block: 16px; }
 .shell .settingsCards .cc-section { gap:12px; padding:18px; }

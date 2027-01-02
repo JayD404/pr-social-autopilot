@@ -10,6 +10,20 @@ test.afterEach(async ({ request }) => {
   expect(await response.json()).toEqual({ sshCalls: 0 })
 })
 
+test('urutan navigasi monitoring, keuangan, administrasi dan utilitas', async ({ page }) => {
+  await page.goto('/')
+  const links = page.locator('.topbar nav a')
+  const paths = ['/', '/accounts', '/servers', '/activity', '/logs', '/saldo', '/withdrawals', '/reports', '/users', '/alerts', '/settings']
+  for (const width of [1440, 1151, 960, 390]) {
+    await page.setViewportSize({width, height: 800})
+    const toggle = page.getByRole('button', {name:'Menu', exact:true})
+    if (await toggle.isVisible() && !(await links.first().isVisible())) await toggle.click()
+    await expect(links.first()).toBeVisible()
+    expect(await links.evaluateAll(items => items.map(item => item.getAttribute('href')))).toEqual(paths)
+    expect(await page.locator('.barInner').evaluate(el => el.getBoundingClientRect().left + el.scrollWidth <= innerWidth + 1)).toBe(true)
+  }
+})
+
 test('inventaris offline, navigasi keyboard dan menu pada 390 px', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -165,9 +179,22 @@ test('perubahan draft membatalkan hasil uji koneksi',async({page})=>{
   await page.getByLabel(/Saya mengerti/).check()
   await probe.click()
   const apply=page.getByRole('button',{name:'Terapkan'})
+  const contrast = () => apply.evaluate(button => {
+    const style = getComputedStyle(button)
+    const luminance = (color: string) => {
+      const [r, g, b] = color.match(/\d+/g)!.map(Number).map(n => n / 255)
+        .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+      return .2126 * r + .7152 * g + .0722 * b
+    }
+    if (style.backgroundColor.startsWith('rgba') || Number(style.opacity) < 1) return 0
+    const a = luminance(style.color), b = luminance(style.backgroundColor)
+    return (Math.max(a,b) + .05) / (Math.min(a,b) + .05)
+  })
   await expect(apply).toBeEnabled()
+  await expect.poll(contrast).toBeGreaterThanOrEqual(4.5)
   await page.getByLabel('Interval (detik)').fill('90')
   await expect(apply).toBeDisabled()
+  await expect.poll(contrast).toBeGreaterThanOrEqual(4.5)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })

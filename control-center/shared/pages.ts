@@ -1,5 +1,6 @@
 export const pagePaths = {
-  overview: '/', accounts: '/accounts', saldo: '/saldo', servers: '/servers', activity: '/activity',
-  withdrawals: '/withdrawals', reports: '/reports',
-  logs: '/logs', alerts: '/alerts', settings: '/settings', users:'/users',
+  overview: '/', accounts: '/accounts', servers: '/servers', activity: '/activity', logs: '/logs',
+  saldo: '/saldo', withdrawals: '/withdrawals', reports: '/reports',
+  users: '/users',
+  alerts: '/alerts', settings: '/settings',
 } as const

@@ -72,16 +72,20 @@
 .topbar :is(a,button):hover { color: white; background: #ffffff0c; }
 .topbar .wordmark:hover { background: none; }
 .topbar nav a[aria-current] { color: var(--green); background: #46f5b914; }
-.topbar nav a[href='/saldo'] { margin-inline-start: 10px; }
-.topbar nav a[href='/saldo']::before { content:''; position:absolute; inset:25% auto 25% -7px; border-left:1px solid #ffffff30; }
+.topbar nav a:is([href='/saldo'],[href='/users']) { margin-inline-start: 14px; }
+.topbar nav a:is([href='/saldo'],[href='/users'])::before {
+  content: ''; position: absolute; inset-block: 25%; inset-inline-start: -8px; border-inline-start: 1px solid #ffffff30;
+}
 .topbar nav b { position:absolute; top:0; right:0; color:#14211c; background:#ffcd81; min-width:16px; text-align:center; border-radius:10px; font-size:11px; }
 .navToggle { display: none; }
 .linkState { font-weight: 550; white-space: nowrap; }
 .motionSwitch { padding: 10px; border: 1px solid var(--line); margin-left: 6px; }
 @media (min-width: 1151px) {
   .topbar nav a:not([href='/alerts'],[href='/settings']) svg, .topbar nav a:is([href='/alerts'],[href='/settings']) span { display: none; }
-  .topbar nav a[href='/alerts'] { order: 1; margin-inline-start: auto; }
-  .topbar nav a[href='/settings'] { order: 2; }
+  .topbar nav a[href='/alerts'] { margin-inline-start: auto; }
+}
+@media (min-width: 1151px) and (max-width: 1300px) {
+  .topbar nav a { padding-inline: 7px; }
 }
 @media (max-width: 1150px) {
   .barInner { min-height: 60px; width: 93%; }
@@ -94,8 +98,11 @@
     max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain;
     background: #0c1519; box-shadow: 0 30px 36px #0007;
   }
-  .topbar nav a[href='/saldo'] { margin: 0; grid-column: 1; }
-  .topbar nav a[href='/saldo']::before { display:none; }
+  .topbar nav a:is([href='/saldo'],[href='/users']) { margin: 8px 0 0; grid-column: 1; }
+  .topbar nav a:is([href='/saldo'],[href='/users'])::before {
+    inset: -7px 0 auto; inline-size: calc(200% + 6px); border: 0; border-block-start: 1px solid #ffffff30;
+  }
+  .topbar nav a[href='/alerts'] { grid-column: 1; }
   .topbar nav a { padding: 12px; }
   .linkState { margin-left: 0; }
 }

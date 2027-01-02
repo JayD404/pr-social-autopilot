@@ -129,6 +129,12 @@ h3 {
   background: #8beeca;
   color: #092418;
 }
+dialog .btn:disabled {
+  opacity: 1;
+  background: #243039;
+  color: #bdcbd1;
+  border-color: #657680;
+}
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
